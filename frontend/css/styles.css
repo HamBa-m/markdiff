@@ -595,6 +595,17 @@ body {
 .preview-content h2 { font-size: 1.2em; margin: 0.5em 0 0.4em; }
 .preview-content h3 { font-size: 1.05em; margin: 0.45em 0 0.35em; }
 .preview-content p { margin: 0.45em 0; }
+.preview-content blockquote {
+  margin: 0.7em 0;
+  padding: 0.55em 1em;
+  border-left: 3.5px solid var(--accent);
+  background: var(--surface-muted);
+  border-radius: 0 5px 5px 0;
+  color: var(--text-muted);
+}
+.preview-content blockquote p {
+  margin: 0;
+}
 .preview-content pre {
   background: var(--code-bg);
   border: 1px solid var(--border);
@@ -621,6 +632,13 @@ body {
 .preview-content code {
   font-family: var(--mono);
   font-size: 0.9em;
+}
+.preview-content :not(pre) > code {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.86em;
 }
 .preview-content img {
   max-width: 100%;
