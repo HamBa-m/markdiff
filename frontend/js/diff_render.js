@@ -113,6 +113,22 @@ function renderCodeBlockHtml(rawFence, kind = "legacy", titleAttr = "") {
   return `<div class="diff-${kind}-block"${titleAttr}>${pre}</div>`;
 }
 
+function extractMathAndCode(rawText, stash) {
+  let text = rawText.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (full) => {
+    return stash(renderCodeBlockHtml(full, "legacy", ""));
+  });
+
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
+    return stash(renderKatexSafe(math.trim(), true));
+  });
+
+  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (_, math) => {
+    return stash(renderKatexSafe(math, false));
+  });
+
+  return text;
+}
+
 function renderEditedSpansAsMarkdown(spans) {
   // Build Markdown with inline diff <span> tags and stashed math/code placeholders,
   // then run marked so headings, bold, lists, math, and code ALL stay rendered!
@@ -150,7 +166,9 @@ function renderEditedSpansAsMarkdown(spans) {
     }
 
     if (span.kind === "legacy") {
-      md += span.text;
+      // Backend merges adjacent legacy tokens, so legacy prose spans may contain
+      // inline/display math or fenced code blocks — extract them before marked.
+      md += extractMathAndCode(span.text, stash);
     } else {
       md += wrapProseWithSpan(span.text, span.kind, titleAttr);
     }
