@@ -337,6 +337,7 @@ def blocks_to_latex(
     *,
     title: str = "Untitled Research Draft",
     author: str = "Author",
+    date: str | None = None,
     preset: str = "article",
     workspace_dir: Path | None = None,
 ) -> str:
@@ -370,7 +371,11 @@ def blocks_to_latex(
             r"}",
             rf"\title{{{escape_latex_text(title)}}}",
             rf"\author{{{escape_latex_text(author)}}}",
-            r"\date{\today}",
+            (
+                rf"\date{{{escape_latex_text(date.strip())}}}"
+                if date and date.strip()
+                else r"\date{\today}"
+            ),
             "",
             r"\begin{document}",
             r"\maketitle",

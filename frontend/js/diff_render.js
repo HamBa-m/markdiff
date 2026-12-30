@@ -196,10 +196,42 @@ function hasInlineEdits(blockDiff) {
   return blockDiff.status === "edit" && blockDiff.spans.some((s) => s.kind !== "legacy");
 }
 
-export function renderPreviewBlocks(container, blockDiffs, figuresBase = "/figures/") {
+export function renderPreviewBlocks(
+  container,
+  blockDiffs,
+  figuresBase = "/figures/",
+  metadata = null
+) {
   container.innerHTML = "";
+
+  // Persistent pinned paper header (title, author, date) above block [1].
+  if (metadata && (metadata.title || metadata.author || metadata.date)) {
+    const hero = document.createElement("header");
+    hero.className = "preview-metadata-card";
+    hero.dataset.blockId = "__metadata__";
+
+    const titleEl = document.createElement("h1");
+    titleEl.className = "paper-hero-title";
+    titleEl.textContent = metadata.title || "Untitled Paper";
+    hero.appendChild(titleEl);
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "paper-hero-meta";
+    const parts = [];
+    if (metadata.author) parts.push(metadata.author);
+    if (metadata.date) parts.push(metadata.date);
+    metaRow.textContent = parts.join("  ·  ") || "Draft";
+    hero.appendChild(metaRow);
+
+    container.appendChild(hero);
+  }
+
   if (!blockDiffs || blockDiffs.length === 0) {
-    container.innerHTML = `<div class="empty-state">No blocks in this draft yet. Add a block on the left to start writing.</div>`;
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent =
+      "No blocks in this draft yet. Add a block on the left to start writing.";
+    container.appendChild(empty);
     return;
   }
 
