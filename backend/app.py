@@ -35,6 +35,7 @@ from backend.models import (
     RevertRequest,
     SaveDocumentRequest,
     SettingsResponse,
+    TemplateUploadResponse,
 )
 from backend.settings import SettingsStore
 from backend.storage import PaperStorage, normalize_md_filename
@@ -371,6 +372,31 @@ def create_app(
             relative_path=rel_path,
             markdown_snippet=f"![{caption}]({rel_path})",
         )
+
+    @app.get("/api/templates", response_model=list[str])
+    def list_templates() -> list[str]:
+        return storage.list_templates()
+
+    @app.post("/api/templates", response_model=TemplateUploadResponse, status_code=201)
+    async def upload_template(file: UploadFile = File(...)) -> TemplateUploadResponse:
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="Uploaded template is empty.")
+        try:
+            saved_name, rel_path = storage.save_template(file.filename or "", data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return TemplateUploadResponse(filename=saved_name, relative_path=rel_path)
+
+    @app.delete("/api/templates/{filename}")
+    def delete_template(filename: str) -> dict[str, str]:
+        try:
+            storage.delete_template(filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"deleted": filename}
 
     @app.post("/api/files/{filename}/export/latex", response_model=ExportLatexResponse)
     def export_latex(filename: str, payload: ExportLatexRequest) -> ExportLatexResponse:

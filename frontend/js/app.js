@@ -46,6 +46,7 @@ const els = {
   previewFontLabel: document.getElementById("preview-font-size-label"),
   btnPdf: document.getElementById("btn-export-pdf"),
   btnTex: document.getElementById("btn-export-tex"),
+  btnTemplates: document.getElementById("btn-templates"),
   btnSettings: document.getElementById("btn-settings"),
   btnAddBlock: document.getElementById("btn-add-block"),
   figureInput: document.getElementById("figure-file-input"),
@@ -538,6 +539,98 @@ els.btnPdf.addEventListener("click", async () => {
   }
 });
 
+els.btnTemplates.addEventListener("click", async () => {
+  try {
+    const wrap = document.createElement("div");
+    wrap.className = "form-field";
+    wrap.innerHTML = `
+      <p class="settings-hint">Files are stored in <code>templates/</code> inside your workspace and copied into <code>pdflatex</code> during PDF export.</p>
+      <div class="template-dropzone" id="template-dropzone" tabindex="0">
+        Drop <code>.sty</code>, <code>.cls</code>, <code>.bst</code> files here, or click to select
+        <input type="file" id="template-file-input" accept=".sty,.cls,.bst,.def,.clo,.bbx,.cbx" multiple hidden />
+      </div>
+      <div class="template-list" id="template-list"></div>
+    `;
+
+    const dropzone = wrap.querySelector("#template-dropzone");
+    const tplInput = wrap.querySelector("#template-file-input");
+    const tplList = wrap.querySelector("#template-list");
+
+    const renderTemplateList = async () => {
+      const files = await api.listTemplates();
+      tplList.innerHTML = "";
+      if (!files.length) {
+        const empty = document.createElement("p");
+        empty.className = "settings-hint";
+        empty.textContent = "No custom templates uploaded yet.";
+        tplList.appendChild(empty);
+        return;
+      }
+      for (const fname of files) {
+        const row = document.createElement("div");
+        row.className = "template-chip";
+        const label = document.createElement("span");
+        label.textContent = fname;
+        const rmBtn = makeBtn("×", "icon-btn danger", async () => {
+          try {
+            await api.deleteTemplate(fname);
+            await renderTemplateList();
+            showToast(`Removed template ${fname}`);
+          } catch (err) {
+            showToast(err.message, true);
+          }
+        });
+        rmBtn.title = `Remove ${fname}`;
+        row.append(label, rmBtn);
+        tplList.appendChild(row);
+      }
+    };
+
+    const handleTemplateFiles = async (fileList) => {
+      for (const file of Array.from(fileList || [])) {
+        try {
+          const uploaded = await api.uploadTemplate(file);
+          showToast(`Added ${uploaded.relative_path}`);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+      await renderTemplateList();
+    };
+
+    dropzone.addEventListener("click", () => {
+      tplInput.value = "";
+      tplInput.click();
+    });
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        tplInput.click();
+      }
+    });
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("drag-over");
+    });
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("drag-over");
+    });
+    dropzone.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("drag-over");
+      await handleTemplateFiles(e.dataTransfer?.files);
+    });
+    tplInput.addEventListener("change", async () => {
+      await handleTemplateFiles(tplInput.files);
+    });
+
+    await renderTemplateList();
+    openModal("Venue Template Files", [wrap], [makeBtn("Close", "mb-btn", closeModal)]);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
 els.btnSettings.addEventListener("click", async () => {
   try {
     const data = await api.getSettings();
@@ -569,7 +662,6 @@ els.btnSettings.addEventListener("click", async () => {
 
       <label for="set-preset">LaTeX / PDF Output Preset</label>
       <select id="set-preset"></select>
-      <p class="settings-hint">Drop official venue <code>.sty</code> / <code>.cls</code> / <code>.bst</code> files into <code>papers/templates/</code> to use them offline.</p>
 
       <label for="set-pdflatex">pdflatex Path Override</label>
       <input id="set-pdflatex" type="text" placeholder="Auto-detect from PATH" />

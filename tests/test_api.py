@@ -139,3 +139,23 @@ def test_settings_get_update_and_latex_author(tmp_path: Path) -> None:
     assert changed.status_code == 200
     assert changed.json()["restart_required"] is True
     assert other.is_dir()
+
+
+def test_template_upload_list_and_delete(tmp_path: Path) -> None:
+    client = TestClient(
+        create_app(workspace_dir=tmp_path, settings_path=tmp_path / "settings.json")
+    )
+    assert (tmp_path / "templates").is_dir()
+    assert client.get("/api/templates").json() == []
+
+    uploaded = client.post(
+        "/api/templates",
+        files={"file": ("icml2026.sty", b"% stub sty", "text/plain")},
+    )
+    assert uploaded.status_code == 201
+    assert uploaded.json()["relative_path"] == "templates/icml2026.sty"
+    assert client.get("/api/templates").json() == ["icml2026.sty"]
+
+    deleted = client.delete("/api/templates/icml2026.sty")
+    assert deleted.status_code == 200
+    assert client.get("/api/templates").json() == []
