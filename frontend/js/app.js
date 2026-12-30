@@ -9,6 +9,9 @@ const state = {
   history: [],
   baseline: "",
   layout: "horizontal", // "horizontal" (R/L) | "vertical" (U/D)
+  theme: localStorage.getItem("markdiff_theme") || "light",
+  editorFontSize: Number(localStorage.getItem("markdiff_editor_font_size")) || 13,
+  previewFontSize: Number(localStorage.getItem("markdiff_preview_font_size")) || 15,
   pendingFigureBlockId: null,
   saveTimer: null,
   toastTimer: null,
@@ -32,6 +35,13 @@ const els = {
   btnRevert: document.getElementById("btn-revert"),
   btnLayout: document.getElementById("btn-layout"),
   btnSync: document.getElementById("btn-sync"),
+  btnTheme: document.getElementById("btn-theme"),
+  btnEditorFontDec: document.getElementById("btn-editor-font-dec"),
+  btnEditorFontInc: document.getElementById("btn-editor-font-inc"),
+  editorFontLabel: document.getElementById("editor-font-size-label"),
+  btnPreviewFontDec: document.getElementById("btn-preview-font-dec"),
+  btnPreviewFontInc: document.getElementById("btn-preview-font-inc"),
+  previewFontLabel: document.getElementById("preview-font-size-label"),
   btnPdf: document.getElementById("btn-export-pdf"),
   btnTex: document.getElementById("btn-export-tex"),
   btnAddBlock: document.getElementById("btn-add-block"),
@@ -158,7 +168,6 @@ function renderEditor() {
     textarea.className = "block-textarea";
     textarea.value = block.content;
     textarea.placeholder = "Write Markdown, $LaTeX$ math, $$equations$$, or ```code```...";
-    autoSize(textarea);
     textarea.addEventListener("input", () => {
       block.content = textarea.value;
       autoSize(textarea);
@@ -167,12 +176,53 @@ function renderEditor() {
 
     card.append(header, textarea);
     els.editorBody.appendChild(card);
+    // Size AFTER attaching to DOM so scrollHeight reflects actual rendered width.
+    autoSize(textarea);
   });
 }
 
 function autoSize(textarea) {
   textarea.style.height = "auto";
-  textarea.style.height = `${Math.max(92, textarea.scrollHeight + 4)}px`;
+  textarea.style.height = `${Math.max(76, textarea.scrollHeight)}px`;
+}
+
+function autoSizeAll() {
+  for (const textarea of els.editorBody.querySelectorAll(".block-textarea")) {
+    autoSize(textarea);
+  }
+}
+
+function applyTheme(theme) {
+  state.theme = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", state.theme);
+  localStorage.setItem("markdiff_theme", state.theme);
+  els.btnTheme.textContent = state.theme === "dark" ? "Light" : "Dark";
+  els.btnTheme.classList.toggle("mb-active", state.theme === "dark");
+}
+
+function clampFontSize(size) {
+  return Math.min(28, Math.max(10, size));
+}
+
+function applyEditorFontSize(size) {
+  state.editorFontSize = clampFontSize(size);
+  document.documentElement.style.setProperty(
+    "--editor-font-size",
+    `${state.editorFontSize}px`
+  );
+  els.editorFontLabel.textContent = `${state.editorFontSize}px`;
+  localStorage.setItem("markdiff_editor_font_size", String(state.editorFontSize));
+  autoSizeAll();
+}
+
+function applyPreviewFontSize(size) {
+  state.previewFontSize = clampFontSize(size);
+  document.documentElement.style.setProperty(
+    "--preview-font-size",
+    `${state.previewFontSize}px`
+  );
+  els.previewFontLabel.textContent = `${state.previewFontSize}px`;
+  localStorage.setItem("markdiff_preview_font_size", String(state.previewFontSize));
 }
 
 function scheduleSaveAndDiff(delayMs = 350) {
@@ -427,12 +477,37 @@ els.btnLayout.addEventListener("click", () => {
   els.workspace.classList.toggle("layout-horizontal", state.layout === "horizontal");
   els.workspace.classList.toggle("layout-vertical", state.layout === "vertical");
   els.btnLayout.textContent = state.layout === "horizontal" ? "View: R/L" : "View: U/D";
+  requestAnimationFrame(autoSizeAll);
 });
 
 els.btnSync.addEventListener("click", () => {
   const on = scrollSync.toggle();
   els.btnSync.textContent = on ? "Sync: ON" : "Sync: OFF";
   els.btnSync.classList.toggle("mb-active", on);
+});
+
+els.btnTheme.addEventListener("click", () => {
+  applyTheme(state.theme === "dark" ? "light" : "dark");
+});
+
+els.btnEditorFontDec.addEventListener("click", () => {
+  applyEditorFontSize(state.editorFontSize - 1);
+});
+
+els.btnEditorFontInc.addEventListener("click", () => {
+  applyEditorFontSize(state.editorFontSize + 1);
+});
+
+els.btnPreviewFontDec.addEventListener("click", () => {
+  applyPreviewFontSize(state.previewFontSize - 1);
+});
+
+els.btnPreviewFontInc.addEventListener("click", () => {
+  applyPreviewFontSize(state.previewFontSize + 1);
+});
+
+window.addEventListener("resize", () => {
+  requestAnimationFrame(autoSizeAll);
 });
 
 els.btnTex.addEventListener("click", async () => {
@@ -511,6 +586,9 @@ window.addEventListener("keydown", (e) => {
 });
 
 async function init() {
+  applyTheme(state.theme);
+  applyEditorFontSize(state.editorFontSize);
+  applyPreviewFontSize(state.previewFontSize);
   try {
     const files = await api.listFiles();
     if (files.length) {

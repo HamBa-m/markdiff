@@ -33,6 +33,7 @@
       <div class="btn-group">
         <button id="btn-layout" class="mb-btn" title="Toggle panel layout (Right/Left vs Up/Down)">View: R/L</button>
         <button id="btn-sync" class="mb-btn mb-active" title="Toggle synchronized scrolling">Sync: ON</button>
+        <button id="btn-theme" class="mb-btn" title="Toggle dark mode">Dark</button>
       </div>
 
       <div class="btn-group">
@@ -64,6 +65,11 @@
       <div class="panel-header">
         <span>Draft Blocks (Editor)</span>
         <div class="panel-header-actions">
+          <div class="font-control" title="Editor panel font size">
+            <button id="btn-editor-font-dec" class="font-btn" type="button" aria-label="Decrease editor font size">A&minus;</button>
+            <span id="editor-font-size-label" class="font-size-label">13px</span>
+            <button id="btn-editor-font-inc" class="font-btn" type="button" aria-label="Increase editor font size">A+</button>
+          </div>
           <input type="file" id="figure-file-input" accept=".png,.jpg,.jpeg,.gif,.svg,.webp,.pdf" hidden />
           <button id="btn-add-block" class="small-btn">+ Add Block</button>
         </div>
@@ -76,7 +82,14 @@
     <section class="panel panel-preview" id="preview-panel" aria-label="Rendered visual diff preview">
       <div class="panel-header">
         <span>Live Rendered Paper &amp; Diff</span>
-        <span id="baseline-badge" class="baseline-badge">No commits yet</span>
+        <div class="panel-header-actions">
+          <div class="font-control" title="Preview panel font size">
+            <button id="btn-preview-font-dec" class="font-btn" type="button" aria-label="Decrease preview font size">A&minus;</button>
+            <span id="preview-font-size-label" class="font-size-label">15px</span>
+            <button id="btn-preview-font-inc" class="font-btn" type="button" aria-label="Increase preview font size">A+</button>
+          </div>
+          <span id="baseline-badge" class="baseline-badge">No commits yet</span>
+        </div>
       </div>
       <div class="panel-body" id="preview-body"></div>
     </section>
