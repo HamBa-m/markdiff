@@ -126,8 +126,17 @@ class AppSettings(BaseModel):
     git_author_name: str = Field(default="", max_length=120)
     git_author_email: str = Field(default="", max_length=160)
     pdflatex_path: str = Field(default="", max_length=400)
+    latex_preset: str = Field(default="article", max_length=40)
     autosave_delay_ms: int = Field(default=350, ge=100, le=5000)
     spellcheck: bool = Field(default=False)
+
+
+class LatexPresetInfo(BaseModel):
+    """Metadata for a single selectable LaTeX/PDF output preset."""
+
+    id: str
+    label: str
+    description: str
 
 
 class SettingsResponse(BaseModel):
@@ -136,4 +145,5 @@ class SettingsResponse(BaseModel):
     settings: AppSettings
     effective_workspace: str
     detected_pdflatex: Optional[str] = None
+    latex_presets: list[LatexPresetInfo] = Field(default_factory=list)
     restart_required: bool = False

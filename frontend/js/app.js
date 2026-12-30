@@ -567,6 +567,10 @@ els.btnSettings.addEventListener("click", async () => {
         </div>
       </div>
 
+      <label for="set-preset">LaTeX / PDF Output Preset</label>
+      <select id="set-preset"></select>
+      <p class="settings-hint">Drop official venue <code>.sty</code> / <code>.cls</code> / <code>.bst</code> files into <code>papers/templates/</code> to use them offline.</p>
+
       <label for="set-pdflatex">pdflatex Path Override</label>
       <input id="set-pdflatex" type="text" placeholder="Auto-detect from PATH" />
       <p class="settings-hint" id="set-pdflatex-status"></p>
@@ -587,6 +591,14 @@ els.btnSettings.addEventListener("click", async () => {
     form.querySelector("#set-git-email").value = s.git_author_email || "";
     form.querySelector("#set-pdflatex").value = s.pdflatex_path || "";
     form.querySelector("#set-pdflatex-status").textContent = pdflatexStatus;
+    const presetSelect = form.querySelector("#set-preset");
+    for (const p of data.latex_presets || []) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = `${p.label} — ${p.description}`;
+      if (p.id === (s.latex_preset || "article")) opt.selected = true;
+      presetSelect.appendChild(opt);
+    }
     form.querySelector("#set-autosave").value = String(s.autosave_delay_ms || 350);
     form.querySelector("#set-spellcheck").checked = Boolean(s.spellcheck);
 
@@ -615,6 +627,7 @@ els.btnSettings.addEventListener("click", async () => {
           git_author_name: form.querySelector("#set-git-name").value.trim(),
           git_author_email: form.querySelector("#set-git-email").value.trim(),
           pdflatex_path: form.querySelector("#set-pdflatex").value.trim(),
+          latex_preset: form.querySelector("#set-preset").value || "article",
           autosave_delay_ms: Number(form.querySelector("#set-autosave").value) || 350,
           spellcheck: form.querySelector("#set-spellcheck").checked,
         };

@@ -15,6 +15,111 @@ from pathlib import Path
 
 from backend.models import Block
 
+LATEX_PRESETS: dict[str, dict[str, str]] = {
+    "article": {
+        "label": "Standard Article",
+        "description": "11pt, A4, 1-column, 1in margins",
+        "documentclass": r"\documentclass[11pt,a4paper]{article}",
+        "geometry": r"\usepackage[margin=1in]{geometry}",
+        "note": "Standard article draft layout.",
+    },
+    "neurips": {
+        "label": "NeurIPS (draft)",
+        "description": "10pt, US Letter, 1-column (5.5in width)",
+        "documentclass": r"\documentclass[10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,textwidth=5.5in,textheight=9in,centering]{geometry}",
+        "note": "Drop official neurips_*.sty in papers/templates/ to use camera-ready styling.",
+    },
+    "iclr": {
+        "label": "ICLR (draft)",
+        "description": "10pt, US Letter, 1-column (5.5in width)",
+        "documentclass": r"\documentclass[10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,textwidth=5.5in,textheight=9in,centering]{geometry}",
+        "note": "Drop official iclr*_conference.sty in papers/templates/ for submission styling.",
+    },
+    "icml": {
+        "label": "ICML (draft)",
+        "description": "10pt, US Letter, 2-column",
+        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
+        "note": "Drop official icml*.sty in papers/templates/ for submission styling.",
+    },
+    "ijcai": {
+        "label": "IJCAI (draft)",
+        "description": "10pt, US Letter, 2-column",
+        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
+        "note": "Drop official ijcai*.sty in papers/templates/ for submission styling.",
+    },
+    "aaai": {
+        "label": "AAAI (draft)",
+        "description": "10pt, US Letter, 2-column",
+        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
+        "note": "Drop official aaai*.sty in papers/templates/ for submission styling.",
+    },
+    "ecai": {
+        "label": "ECAI (draft)",
+        "description": "10pt, A4, 2-column (uses ecai.cls if in templates/)",
+        "documentclass": r"\documentclass[twocolumn,10pt,a4paper]{article}",
+        "geometry": r"\usepackage[a4paper,margin=1.9cm,columnsep=0.7cm]{geometry}",
+        "template_class": "ecai",
+        "template_options": "",
+        "note": "Drop official ecai.cls in papers/templates/ to switch automatically.",
+    },
+    "aamas": {
+        "label": "AAMAS (draft)",
+        "description": "10pt, US Letter, 2-column (uses acmart.cls if in templates/)",
+        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
+        "template_class": "acmart",
+        "template_options": "sigconf",
+        "note": "Drop official acmart.cls in papers/templates/ to switch automatically.",
+    },
+    "acm": {
+        "label": "ACM (draft)",
+        "description": "10pt, US Letter, 2-column (uses acmart.cls if in templates/)",
+        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
+        "template_class": "acmart",
+        "template_options": "sigconf",
+        "note": "Drop official acmart.cls in papers/templates/ to switch automatically.",
+    },
+    "ieee": {
+        "label": "IEEE Conference (draft)",
+        "description": "10pt, US Letter, 2-column (uses IEEEtran.cls if in templates/)",
+        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
+        "geometry": r"\usepackage[letterpaper,margin=0.7in,columnsep=0.2in]{geometry}",
+        "template_class": "IEEEtran",
+        "template_options": "conference",
+        "note": "Drop official IEEEtran.cls in papers/templates/ to switch automatically.",
+    },
+}
+
+
+def list_latex_presets() -> list[dict[str, str]]:
+    """Return ordered preset metadata for the Settings UI."""
+    return [
+        {"id": key, "label": spec["label"], "description": spec["description"]}
+        for key, spec in LATEX_PRESETS.items()
+    ]
+
+
+def _resolve_template_class(
+    preset: dict[str, str], workspace_dir: Path | None
+) -> str | None:
+    """Return a venue `\\documentclass` line if its `.cls` exists in `templates/`."""
+    cls_name = preset.get("template_class")
+    if not cls_name or workspace_dir is None:
+        return None
+    templates_dir = workspace_dir / "templates"
+    if (templates_dir / f"{cls_name}.cls").is_file():
+        opts = preset.get("template_options", "")
+        opt_part = f"[{opts}]" if opts else ""
+        return rf"\documentclass{opt_part}{{{cls_name}}}"
+    return None
+
+
 IMAGE_LINE_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$")
 HEADING_RE = re.compile(r"^(#{1,4})\s+(.*)$")
 UL_RE = re.compile(r"^[-*+]\s+(.*)$")
@@ -232,32 +337,46 @@ def blocks_to_latex(
     *,
     title: str = "Untitled Research Draft",
     author: str = "Author",
+    preset: str = "article",
+    workspace_dir: Path | None = None,
 ) -> str:
     """Convert ordered MarkDiff blocks into a standalone LaTeX document."""
+    spec = LATEX_PRESETS.get(preset, LATEX_PRESETS["article"])
+    template_docclass = _resolve_template_class(spec, workspace_dir)
+    docclass_line = template_docclass or spec["documentclass"]
+
     header = [
-        r"\documentclass[11pt,a4paper]{article}",
+        f"% MarkDiff Preset: {spec['label']}",
+        f"% Note: {spec['note']}",
+        docclass_line,
         r"\usepackage[utf8]{inputenc}",
         r"\usepackage[T1]{fontenc}",
         r"\usepackage{amsmath,amssymb,amsthm}",
         r"\usepackage{graphicx}",
         r"\usepackage{listings}",
         r"\usepackage{xcolor}",
-        r"\usepackage[margin=1in]{geometry}",
-        r"\usepackage{hyperref}",
-        r"\lstset{",
-        r"  basicstyle=\ttfamily\small,",
-        r"  breaklines=true,",
-        r"  frame=single,",
-        r"  backgroundcolor=\color{gray!8}",
-        r"}",
-        rf"\title{{{escape_latex_text(title)}}}",
-        rf"\author{{{escape_latex_text(author)}}}",
-        r"\date{\today}",
-        "",
-        r"\begin{document}",
-        r"\maketitle",
-        "",
     ]
+    if not template_docclass and spec.get("geometry"):
+        header.append(spec["geometry"])
+
+    header.extend(
+        [
+            r"\usepackage{hyperref}",
+            r"\lstset{",
+            r"  basicstyle=\ttfamily\small,",
+            r"  breaklines=true,",
+            r"  frame=single,",
+            r"  backgroundcolor=\color{gray!8}",
+            r"}",
+            rf"\title{{{escape_latex_text(title)}}}",
+            rf"\author{{{escape_latex_text(author)}}}",
+            r"\date{\today}",
+            "",
+            r"\begin{document}",
+            r"\maketitle",
+            "",
+        ]
+    )
 
     body: list[str] = []
     for block in blocks:
@@ -305,6 +424,13 @@ def compile_latex_to_pdf(
         figures_src = workspace_dir / "figures"
         if figures_src.is_dir():
             shutil.copytree(figures_src, tmp_path / "figures", dirs_exist_ok=True)
+
+        # Copy optional venue template files (.sty/.cls/.bst/.def) from templates/.
+        templates_src = workspace_dir / "templates"
+        if templates_src.is_dir():
+            for item in templates_src.iterdir():
+                if item.is_file():
+                    shutil.copy2(item, tmp_path / item.name)
 
         cmd = [
             pdflatex,

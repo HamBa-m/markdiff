@@ -1,6 +1,13 @@
 """Tests for Markdown-to-LaTeX conversion."""
 
-from backend.latex_export import blocks_to_latex, convert_inline_markdown
+from pathlib import Path
+
+from backend.latex_export import (
+    LATEX_PRESETS,
+    blocks_to_latex,
+    convert_inline_markdown,
+    list_latex_presets,
+)
 from backend.models import Block
 
 
@@ -30,3 +37,37 @@ def test_blocks_to_latex_handles_sections_math_code_figures() -> None:
     assert r"\begin{lstlisting}[language=python]" in tex
     assert r"\includegraphics[width=0.85\linewidth]{figures/arch.png}" in tex
     assert "% --- MarkDiff Block [b1]: Core Formulation ---" in tex
+
+
+def test_all_venue_presets_generate_valid_preamble() -> None:
+    expected_ids = {
+        "article",
+        "neurips",
+        "iclr",
+        "icml",
+        "ijcai",
+        "aaai",
+        "ecai",
+        "aamas",
+        "acm",
+        "ieee",
+    }
+    assert expected_ids.issubset(set(LATEX_PRESETS.keys()))
+    assert len(list_latex_presets()) == len(LATEX_PRESETS)
+
+    blocks = [Block(id="b1", title="Intro", content="Test draft.")]
+    for preset_id in expected_ids:
+        tex = blocks_to_latex(blocks, preset=preset_id)
+        assert r"\documentclass" in tex
+        assert r"\begin{document}" in tex
+
+
+def test_template_class_auto_detected_from_templates_dir(tmp_path: Path) -> None:
+    templates_dir = tmp_path / "templates"
+    templates_dir.mkdir()
+    (templates_dir / "IEEEtran.cls").write_text("% stub class", encoding="utf-8")
+
+    blocks = [Block(id="b1", title="Intro", content="Test IEEE draft.")]
+    tex = blocks_to_latex(blocks, preset="ieee", workspace_dir=tmp_path)
+    assert r"\documentclass[conference]{IEEEtran}" in tex
+    assert r"\usepackage[" not in tex or "geometry" not in tex

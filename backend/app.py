@@ -13,10 +13,12 @@ from fastapi.staticfiles import StaticFiles
 from backend.diff_engine import diff_documents
 from backend.git_ops import GitError, WorkspaceGit
 from backend.latex_export import (
+    LATEX_PRESETS,
     LatexCompileError,
     blocks_to_latex,
     compile_latex_to_pdf,
     find_pdflatex,
+    list_latex_presets,
 )
 from backend.models import (
     AppSettings,
@@ -29,6 +31,7 @@ from backend.models import (
     ExportLatexRequest,
     ExportLatexResponse,
     FigureUploadResponse,
+    LatexPresetInfo,
     RevertRequest,
     SaveDocumentRequest,
     SettingsResponse,
@@ -148,6 +151,7 @@ def create_app(
             settings=cur,
             effective_workspace=str(ws),
             detected_pdflatex=find_pdflatex(cur.pdflatex_path),
+            latex_presets=[LatexPresetInfo(**p) for p in list_latex_presets()],
             restart_required=configured != ws,
         )
 
@@ -163,6 +167,9 @@ def create_app(
                 detail=f"Cannot access workspace directory '{target_ws}': {exc}",
             ) from exc
 
+        preset_id = (
+            payload.latex_preset if payload.latex_preset in LATEX_PRESETS else "article"
+        )
         updated = payload.model_copy(
             update={
                 "workspace_dir": str(target_ws),
@@ -170,6 +177,7 @@ def create_app(
                 "git_author_name": payload.git_author_name.strip(),
                 "git_author_email": payload.git_author_email.strip(),
                 "pdflatex_path": payload.pdflatex_path.strip(),
+                "latex_preset": preset_id,
             }
         )
         settings_store.save(updated)
@@ -180,6 +188,7 @@ def create_app(
             settings=updated,
             effective_workspace=str(ws),
             detected_pdflatex=find_pdflatex(updated.pdflatex_path),
+            latex_presets=[LatexPresetInfo(**p) for p in list_latex_presets()],
             restart_required=target_ws != ws,
         )
 
@@ -380,7 +389,13 @@ def create_app(
         cur = _current_settings()
         doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
         doc_author = payload.author or cur.default_author or "Author"
-        tex_source = blocks_to_latex(blocks, title=doc_title, author=doc_author)
+        tex_source = blocks_to_latex(
+            blocks,
+            title=doc_title,
+            author=doc_author,
+            preset=cur.latex_preset,
+            workspace_dir=ws,
+        )
         return ExportLatexResponse(
             filename=f"{Path(safe).stem}.tex",
             tex_source=tex_source,
@@ -403,7 +418,13 @@ def create_app(
         cur = _current_settings()
         doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
         doc_author = payload.author or cur.default_author or "Author"
-        tex_source = blocks_to_latex(blocks, title=doc_title, author=doc_author)
+        tex_source = blocks_to_latex(
+            blocks,
+            title=doc_title,
+            author=doc_author,
+            preset=cur.latex_preset,
+            workspace_dir=ws,
+        )
         try:
             pdf_bytes = compile_latex_to_pdf(
                 tex_source, ws, pdflatex_override=cur.pdflatex_path
