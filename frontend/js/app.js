@@ -1,6 +1,6 @@
-import * as api from "./api.js";
-import { renderPreviewBlocks } from "./diff_render.js";
-import { createScrollSync } from "./scroll_sync.js";
+import * as api from "./api.js?v=2";
+import { renderPreviewBlocks } from "./diff_render.js?v=2";
+import { createScrollSync } from "./scroll_sync.js?v=2";
 
 const state = {
   filename: null,
