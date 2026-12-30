@@ -46,6 +46,7 @@ const els = {
   previewFontLabel: document.getElementById("preview-font-size-label"),
   btnPdf: document.getElementById("btn-export-pdf"),
   btnTex: document.getElementById("btn-export-tex"),
+  btnTemplates: document.getElementById("btn-templates"),
   btnSettings: document.getElementById("btn-settings"),
   btnAddBlock: document.getElementById("btn-add-block"),
   figureInput: document.getElementById("figure-file-input"),
@@ -538,79 +539,22 @@ els.btnPdf.addEventListener("click", async () => {
   }
 });
 
-els.btnSettings.addEventListener("click", async () => {
+els.btnTemplates.addEventListener("click", async () => {
   try {
-    const data = await api.getSettings();
-    const s = data.settings;
-    const form = document.createElement("div");
-    form.className = "form-field";
-    const pdflatexStatus = data.detected_pdflatex
-      ? `Detected: ${data.detected_pdflatex}`
-      : "Not found on PATH";
-
-    form.innerHTML = `
-      <label for="set-workspace">Workspace Folder</label>
-      <input id="set-workspace" type="text" value="" />
-      <p class="settings-hint">Active: <code></code> (changing takes effect after server restart)</p>
-
-      <label for="set-author">Default LaTeX / PDF Author</label>
-      <input id="set-author" type="text" value="" />
-
-      <div class="settings-row">
-        <div class="form-field">
-          <label for="set-git-name">Git Author Name</label>
-          <input id="set-git-name" type="text" placeholder="Leave blank for default" />
-        </div>
-        <div class="form-field">
-          <label for="set-git-email">Git Author Email</label>
-          <input id="set-git-email" type="email" placeholder="you@example.com" />
-        </div>
-      </div>
-
-      <label for="set-preset">LaTeX / PDF Output Preset</label>
-      <select id="set-preset"></select>
-
-      <label>Venue Template Files (<code>templates/</code>)</label>
+    const wrap = document.createElement("div");
+    wrap.className = "form-field";
+    wrap.innerHTML = `
+      <p class="settings-hint">Files are stored in <code>templates/</code> inside your workspace and copied into <code>pdflatex</code> during PDF export.</p>
       <div class="template-dropzone" id="template-dropzone" tabindex="0">
         Drop <code>.sty</code>, <code>.cls</code>, <code>.bst</code> files here, or click to select
         <input type="file" id="template-file-input" accept=".sty,.cls,.bst,.def,.clo,.bbx,.cbx" multiple hidden />
       </div>
       <div class="template-list" id="template-list"></div>
-
-      <label for="set-pdflatex">pdflatex Path Override</label>
-      <input id="set-pdflatex" type="text" placeholder="Auto-detect from PATH" />
-      <p class="settings-hint" id="set-pdflatex-status"></p>
-
-      <label for="set-autosave">Auto-save Debounce (ms)</label>
-      <input id="set-autosave" type="number" min="100" max="5000" step="50" />
-
-      <label class="checkbox-field">
-        <input id="set-spellcheck" type="checkbox" />
-        <span>Enable browser spellcheck in editor blocks</span>
-      </label>
     `;
 
-    form.querySelector("#set-workspace").value = s.workspace_dir || "";
-    form.querySelector("code").textContent = data.effective_workspace || "";
-    form.querySelector("#set-author").value = s.default_author || "Author";
-    form.querySelector("#set-git-name").value = s.git_author_name || "";
-    form.querySelector("#set-git-email").value = s.git_author_email || "";
-    form.querySelector("#set-pdflatex").value = s.pdflatex_path || "";
-    form.querySelector("#set-pdflatex-status").textContent = pdflatexStatus;
-    const presetSelect = form.querySelector("#set-preset");
-    for (const p of data.latex_presets || []) {
-      const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = `${p.label} — ${p.description}`;
-      if (p.id === (s.latex_preset || "article")) opt.selected = true;
-      presetSelect.appendChild(opt);
-    }
-    form.querySelector("#set-autosave").value = String(s.autosave_delay_ms || 350);
-    form.querySelector("#set-spellcheck").checked = Boolean(s.spellcheck);
-
-    const dropzone = form.querySelector("#template-dropzone");
-    const tplInput = form.querySelector("#template-file-input");
-    const tplList = form.querySelector("#template-list");
+    const dropzone = wrap.querySelector("#template-dropzone");
+    const tplInput = wrap.querySelector("#template-file-input");
+    const tplList = wrap.querySelector("#template-list");
 
     const renderTemplateList = async () => {
       const files = await api.listTemplates();
@@ -681,6 +625,74 @@ els.btnSettings.addEventListener("click", async () => {
     });
 
     await renderTemplateList();
+    openModal("Venue Template Files", [wrap], [makeBtn("Close", "mb-btn", closeModal)]);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+els.btnSettings.addEventListener("click", async () => {
+  try {
+    const data = await api.getSettings();
+    const s = data.settings;
+    const form = document.createElement("div");
+    form.className = "form-field";
+    const pdflatexStatus = data.detected_pdflatex
+      ? `Detected: ${data.detected_pdflatex}`
+      : "Not found on PATH";
+
+    form.innerHTML = `
+      <label for="set-workspace">Workspace Folder</label>
+      <input id="set-workspace" type="text" value="" />
+      <p class="settings-hint">Active: <code></code> (changing takes effect after server restart)</p>
+
+      <label for="set-author">Default LaTeX / PDF Author</label>
+      <input id="set-author" type="text" value="" />
+
+      <div class="settings-row">
+        <div class="form-field">
+          <label for="set-git-name">Git Author Name</label>
+          <input id="set-git-name" type="text" placeholder="Leave blank for default" />
+        </div>
+        <div class="form-field">
+          <label for="set-git-email">Git Author Email</label>
+          <input id="set-git-email" type="email" placeholder="you@example.com" />
+        </div>
+      </div>
+
+      <label for="set-preset">LaTeX / PDF Output Preset</label>
+      <select id="set-preset"></select>
+
+      <label for="set-pdflatex">pdflatex Path Override</label>
+      <input id="set-pdflatex" type="text" placeholder="Auto-detect from PATH" />
+      <p class="settings-hint" id="set-pdflatex-status"></p>
+
+      <label for="set-autosave">Auto-save Debounce (ms)</label>
+      <input id="set-autosave" type="number" min="100" max="5000" step="50" />
+
+      <label class="checkbox-field">
+        <input id="set-spellcheck" type="checkbox" />
+        <span>Enable browser spellcheck in editor blocks</span>
+      </label>
+    `;
+
+    form.querySelector("#set-workspace").value = s.workspace_dir || "";
+    form.querySelector("code").textContent = data.effective_workspace || "";
+    form.querySelector("#set-author").value = s.default_author || "Author";
+    form.querySelector("#set-git-name").value = s.git_author_name || "";
+    form.querySelector("#set-git-email").value = s.git_author_email || "";
+    form.querySelector("#set-pdflatex").value = s.pdflatex_path || "";
+    form.querySelector("#set-pdflatex-status").textContent = pdflatexStatus;
+    const presetSelect = form.querySelector("#set-preset");
+    for (const p of data.latex_presets || []) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = `${p.label} — ${p.description}`;
+      if (p.id === (s.latex_preset || "article")) opt.selected = true;
+      presetSelect.appendChild(opt);
+    }
+    form.querySelector("#set-autosave").value = String(s.autosave_delay_ms || 350);
+    form.querySelector("#set-spellcheck").checked = Boolean(s.spellcheck);
 
     if (data.restart_required) {
       const warn = document.createElement("div");
