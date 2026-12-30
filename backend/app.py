@@ -1,0 +1,367 @@
+"""FastAPI application entry point for MarkDiff."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from backend.diff_engine import diff_documents
+from backend.git_ops import GitError, WorkspaceGit
+from backend.latex_export import (
+    LatexCompileError,
+    blocks_to_latex,
+    compile_latex_to_pdf,
+    find_pdflatex,
+)
+from backend.models import (
+    Block,
+    CommitInfo,
+    CommitRequest,
+    CreateDocumentRequest,
+    Document,
+    DocumentDiffResponse,
+    ExportLatexRequest,
+    ExportLatexResponse,
+    FigureUploadResponse,
+    RevertRequest,
+    SaveDocumentRequest,
+)
+from backend.storage import PaperStorage, normalize_md_filename
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR / "frontend"
+DEFAULT_WORKSPACE = Path(os.environ.get("MARKDIFF_WORKSPACE", BASE_DIR / "papers"))
+
+
+def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
+    """Create a sample research paper draft on first run so the UI starts populated."""
+    if storage.list_documents():
+        return
+
+    sample_blocks = [
+        Block(
+            id="abs00001",
+            title="Abstract: Problem & Contribution",
+            content=(
+                "# Adaptive Policy Optimization under Non-Stationary Rewards\n\n"
+                "We study sequential decision-making in environments where the reward "
+                "function drifts over time. Our estimator reduces regret from "
+                "$O(T^{3/4})$ to $O(\\sqrt{T \\log T})$ under mild smoothness bounds."
+            ),
+        ),
+        Block(
+            id="thm00002",
+            title="Objective Function Formulation",
+            content=(
+                "## Mathematical Formulation\n\n"
+                "At each step $t$, the agent maximizes the discounted return:\n\n"
+                "$$\n"
+                "J(\\theta) = \\mathbb{E}_{\\tau \\sim \\pi_\\theta}"
+                "\\left[ \\sum_{t=0}^{H} \\gamma^t r_t(s_t, a_t) \\right]\n"
+                "$$\n\n"
+                "where $\\gamma \\in (0, 1)$ is the discount factor."
+            ),
+        ),
+        Block(
+            id="alg00003",
+            title="Update Step Reference Code",
+            content=(
+                "## Implementation Sketch\n\n"
+                "```python\n"
+                "def policy_update(params, grad, lr=1e-3, clip=0.2):\n"
+                "    norm = (grad ** 2).sum() ** 0.5\n"
+                "    scale = min(1.0, clip / (norm + 1e-8))\n"
+                "    return params + lr * scale * grad\n"
+                "```"
+            ),
+        ),
+    ]
+    filename = storage.save_document("sample_paper.md", sample_blocks)
+    git.commit_paths(
+        [filename, storage.relative_manifest_path(filename)],
+        "Initial sample draft",
+    )
+
+
+def create_app(workspace_dir: Path | None = None) -> FastAPI:
+    """Create and configure the MarkDiff FastAPI application."""
+    app = FastAPI(title="MarkDiff", version="0.1.0")
+    ws = (workspace_dir or DEFAULT_WORKSPACE).resolve()
+    storage = PaperStorage(ws)
+    git = WorkspaceGit(ws)
+    git.ensure_repo()
+    if workspace_dir is None:
+        _seed_sample_paper(storage, git)
+
+    def _doc_paths(filename: str) -> list[str]:
+        safe = normalize_md_filename(filename)
+        return [safe, storage.relative_manifest_path(safe)]
+
+    @app.get("/api/health")
+    def health() -> dict[str, object]:
+        return {
+            "status": "ok",
+            "workspace": str(ws),
+            "pdflatex_available": find_pdflatex() is not None,
+            "git_head": git.head_commit(),
+        }
+
+    @app.get("/api/files", response_model=list[str])
+    def list_files() -> list[str]:
+        return storage.list_documents()
+
+    @app.post("/api/files", response_model=Document, status_code=201)
+    def create_file(payload: CreateDocumentRequest) -> Document:
+        try:
+            safe = normalize_md_filename(payload.filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if storage.exists(safe):
+            raise HTTPException(
+                status_code=409, detail=f"Document '{safe}' already exists."
+            )
+        blocks = [
+            Block(
+                id=uuid.uuid4().hex[:8],
+                title=payload.title.strip() or "Introduction",
+                content=payload.initial_content,
+            )
+        ]
+        storage.save_document(safe, blocks)
+        return Document(
+            filename=safe,
+            blocks=blocks,
+            dirty=git.is_file_dirty(_doc_paths(safe)),
+            head_commit=git.head_commit(),
+        )
+
+    @app.get("/api/files/{filename}", response_model=Document)
+    def get_file(filename: str) -> Document:
+        try:
+            safe = normalize_md_filename(filename)
+            blocks = storage.load_document(safe)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return Document(
+            filename=safe,
+            blocks=blocks,
+            dirty=git.is_file_dirty(_doc_paths(safe)),
+            head_commit=git.head_commit(),
+        )
+
+    @app.put("/api/files/{filename}", response_model=Document)
+    def save_file(filename: str, payload: SaveDocumentRequest) -> Document:
+        try:
+            target = (
+                normalize_md_filename(payload.new_filename)
+                if payload.new_filename
+                else normalize_md_filename(filename)
+            )
+            storage.save_document(target, payload.blocks)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Document(
+            filename=target,
+            blocks=payload.blocks,
+            dirty=git.is_file_dirty(_doc_paths(target)),
+            head_commit=git.head_commit(),
+        )
+
+    @app.delete("/api/files/{filename}")
+    def delete_file(filename: str) -> dict[str, str]:
+        try:
+            safe = normalize_md_filename(filename)
+            storage.delete_document(safe)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"deleted": safe}
+
+    @app.get("/api/files/{filename}/history", response_model=list[CommitInfo])
+    def get_history(filename: str) -> list[CommitInfo]:
+        try:
+            paths = _doc_paths(filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return git.log(paths=paths)
+
+    @app.post("/api/files/{filename}/commit", response_model=CommitInfo)
+    def commit_file(filename: str, payload: CommitRequest) -> CommitInfo:
+        try:
+            safe = normalize_md_filename(filename)
+            if payload.blocks is not None:
+                storage.save_document(safe, payload.blocks)
+            elif not storage.exists(safe):
+                raise FileNotFoundError(f"Document '{safe}' not found.")
+            paths = _doc_paths(safe)
+            # Include figures directory if present so committed drafts stay complete.
+            if storage.figures_dir.is_dir() and any(storage.figures_dir.iterdir()):
+                paths.append("figures")
+            return git.commit_paths(paths, payload.message)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except GitError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/files/{filename}/revert", response_model=Document)
+    def revert_file(filename: str, payload: RevertRequest) -> Document:
+        try:
+            safe = normalize_md_filename(filename)
+            git.revert_paths_to_commit(payload.commit_hash, _doc_paths(safe))
+            blocks = storage.load_document(safe)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except GitError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return Document(
+            filename=safe,
+            blocks=blocks,
+            dirty=git.is_file_dirty(_doc_paths(safe)),
+            head_commit=git.head_commit(),
+        )
+
+    @app.get("/api/files/{filename}/diff", response_model=DocumentDiffResponse)
+    def get_diff(
+        filename: str, baseline: str | None = Query(default=None)
+    ) -> DocumentDiffResponse:
+        try:
+            safe = normalize_md_filename(filename)
+            working_blocks = storage.load_document(safe)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        paths = _doc_paths(safe)
+        history = git.log(paths=paths)
+        chosen_commit: CommitInfo | None = None
+        if baseline:
+            for item in history:
+                if item.hash.startswith(baseline) or item.short_hash == baseline:
+                    chosen_commit = item
+                    break
+            target_ref = chosen_commit.hash if chosen_commit else baseline
+        elif history:
+            chosen_commit = history[0]
+            target_ref = chosen_commit.hash
+        else:
+            target_ref = None
+
+        baseline_blocks: list[Block] = []
+        if target_ref:
+            base_md = git.show_file(target_ref, safe)
+            base_mf = git.show_file(target_ref, storage.relative_manifest_path(safe))
+            if base_md is not None:
+                baseline_blocks = storage.parse_markdown_with_manifest(base_md, base_mf)
+
+        block_diffs, summary = diff_documents(baseline_blocks, working_blocks)
+        return DocumentDiffResponse(
+            filename=safe,
+            baseline_commit=chosen_commit.short_hash if chosen_commit else target_ref,
+            baseline_message=chosen_commit.message if chosen_commit else None,
+            blocks=block_diffs,
+            summary=summary,
+        )
+
+    @app.post("/api/figures", response_model=FigureUploadResponse, status_code=201)
+    async def upload_figure(file: UploadFile = File(...)) -> FigureUploadResponse:
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="Uploaded figure is empty.")
+        try:
+            saved_name, rel_path = storage.save_figure(file.filename or "fig.png", data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        caption = Path(saved_name).stem.replace("_", " ").replace("-", " ").title()
+        return FigureUploadResponse(
+            filename=saved_name,
+            relative_path=rel_path,
+            markdown_snippet=f"![{caption}]({rel_path})",
+        )
+
+    @app.post("/api/files/{filename}/export/latex", response_model=ExportLatexResponse)
+    def export_latex(filename: str, payload: ExportLatexRequest) -> ExportLatexResponse:
+        try:
+            safe = normalize_md_filename(filename)
+            blocks = (
+                payload.blocks
+                if payload.blocks is not None
+                else storage.load_document(safe)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
+        doc_author = payload.author or "Author"
+        tex_source = blocks_to_latex(blocks, title=doc_title, author=doc_author)
+        return ExportLatexResponse(
+            filename=f"{Path(safe).stem}.tex",
+            tex_source=tex_source,
+        )
+
+    @app.post("/api/files/{filename}/export/pdf")
+    def export_pdf(filename: str, payload: ExportLatexRequest) -> Response:
+        try:
+            safe = normalize_md_filename(filename)
+            blocks = (
+                payload.blocks
+                if payload.blocks is not None
+                else storage.load_document(safe)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
+        doc_author = payload.author or "Author"
+        tex_source = blocks_to_latex(blocks, title=doc_title, author=doc_author)
+        try:
+            pdf_bytes = compile_latex_to_pdf(tex_source, ws)
+        except LatexCompileError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+        pdf_name = f"{Path(safe).stem}.pdf"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{pdf_name}"'},
+        )
+
+    # Serve imported figures from workspace/figures/ at /figures/...
+    app.mount(
+        "/figures",
+        StaticFiles(directory=str(storage.figures_dir), check_dir=False),
+        name="figures",
+    )
+
+    # Serve frontend static files offline.
+    if FRONTEND_DIR.is_dir():
+        app.mount(
+            "/static",
+            StaticFiles(directory=str(FRONTEND_DIR)),
+            name="static",
+        )
+
+        @app.get("/")
+        def index() -> FileResponse:
+            return FileResponse(FRONTEND_DIR / "index.html")
+
+    return app
+
+
+app = create_app()
