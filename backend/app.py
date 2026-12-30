@@ -91,6 +91,14 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
 def create_app(workspace_dir: Path | None = None) -> FastAPI:
     """Create and configure the MarkDiff FastAPI application."""
     app = FastAPI(title="MarkDiff", version="0.1.0")
+
+    @app.middleware("http")
+    async def disable_static_cache(request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     ws = (workspace_dir or DEFAULT_WORKSPACE).resolve()
     storage = PaperStorage(ws)
     git = WorkspaceGit(ws)
