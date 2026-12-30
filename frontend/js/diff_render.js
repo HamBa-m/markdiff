@@ -71,30 +71,103 @@ function renderMathAndCodeInHtml(rawMarkdown) {
   return html;
 }
 
-function renderSpanHtml(span) {
-  const cls = `diff-${span.kind}`;
-  const titleAttr =
-    span.kind === "edit" && span.old_text
-      ? ` title="Previous: ${escapeHtml(span.old_text)}"`
-      : "";
+function wrapProseWithSpan(text, kind, titleAttr) {
+  // Split by newlines so block-level Markdown markers (like "# Heading", "- item")
+  // stay outside inline <span> wrappers and still get parsed by marked.
+  return text
+    .split(/(\n)/)
+    .map((part) => {
+      if (part === "\n" || part.length === 0) return part;
+      // Preserve leading Markdown block prefixes outside the highlight span.
+      const prefixMatch = part.match(/^([ \t]*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?))/);
+      if (prefixMatch) {
+        const prefix = prefixMatch[1];
+        const rest = part.slice(prefix.length);
+        if (!rest.trim()) return part;
+        return `${prefix}<span class="diff-${kind}"${titleAttr}>${rest}</span>`;
+      }
+      if (!part.trim()) return part;
+      return `<span class="diff-${kind}"${titleAttr}>${part}</span>`;
+    })
+    .join("");
+}
 
-  if (span.is_code) {
-    const blockCls = span.kind === "legacy" ? "" : `${cls}-block`;
-    return `<div class="${blockCls}"${titleAttr}>${renderMathAndCodeInHtml(span.text)}</div>`;
+function renderCodeBlockHtml(rawFence, kind = "legacy", titleAttr = "") {
+  const match = rawFence.match(/^```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```$/);
+  const lang = match ? match[1] : "";
+  const code = match ? match[2] : rawFence;
+  let highlighted = escapeHtml(code);
+  if (typeof window.hljs !== "undefined") {
+    try {
+      if (lang && window.hljs.getLanguage(lang)) {
+        highlighted = window.hljs.highlight(code, { language: lang }).value;
+      } else {
+        highlighted = window.hljs.highlightAuto(code).value;
+      }
+    } catch (_) {
+      // Keep escaped plain code on highlighter error.
+    }
+  }
+  const pre = `<pre><code class="hljs language-${escapeHtml(lang || "text")}">${highlighted}</code></pre>`;
+  if (kind === "legacy") return pre;
+  return `<div class="diff-${kind}-block"${titleAttr}>${pre}</div>`;
+}
+
+function renderEditedSpansAsMarkdown(spans) {
+  // Build Markdown with inline diff <span> tags and stashed math/code placeholders,
+  // then run marked so headings, bold, lists, math, and code ALL stay rendered!
+  const placeholders = [];
+  const stash = (html) => {
+    const token = `MARKDIFFPH${placeholders.length}ENDPH`;
+    placeholders.push(html);
+    return token;
+  };
+
+  let md = "";
+  for (const span of spans) {
+    const titleAttr =
+      span.kind === "edit" && span.old_text
+        ? ` title="Previous: ${escapeHtml(span.old_text)}"`
+        : "";
+
+    if (span.is_code) {
+      md += stash(renderCodeBlockHtml(span.text, span.kind, titleAttr));
+      continue;
+    }
+
+    if (span.is_math) {
+      const display = span.text.startsWith("$$");
+      const inner = display ? span.text.slice(2, -2).trim() : span.text.slice(1, -1);
+      const rendered = renderKatexSafe(inner, display);
+      if (span.kind === "legacy") {
+        md += stash(rendered);
+      } else if (display) {
+        md += stash(`<div class="diff-${span.kind}-block"${titleAttr}>${rendered}</div>`);
+      } else {
+        md += stash(`<span class="diff-${span.kind}"${titleAttr}>${rendered}</span>`);
+      }
+      continue;
+    }
+
+    if (span.kind === "legacy") {
+      md += span.text;
+    } else {
+      md += wrapProseWithSpan(span.text, span.kind, titleAttr);
+    }
   }
 
-  if (span.is_math) {
-    const display = span.text.startsWith("$$");
-    const inner = display ? span.text.slice(2, -2).trim() : span.text.slice(1, -1);
-    const rendered = renderKatexSafe(inner, display);
-    return display
-      ? `<div class="${cls}-block"${titleAttr}>${rendered}</div>`
-      : `<span class="${cls}"${titleAttr}>${rendered}</span>`;
-  }
+  let html =
+    typeof window.marked !== "undefined"
+      ? window.marked.parse(md)
+      : `<p>${escapeHtml(md)}</p>`;
 
-  // Plain prose diff span: convert newlines to <br> for readable inline diffs.
-  const safe = escapeHtml(span.text).replace(/\n/g, "<br>");
-  return `<span class="${cls}"${titleAttr}>${safe}</span>`;
+  html = html.replace(/src="figures\//g, 'src="/figures/');
+
+  placeholders.forEach((value, idx) => {
+    html = html.replace(`MARKDIFFPH${idx}ENDPH`, value);
+  });
+
+  return html;
 }
 
 function hasInlineEdits(blockDiff) {
@@ -147,7 +220,7 @@ export function renderPreviewBlocks(container, blockDiffs) {
     } else if (block.status === "delete") {
       body.innerHTML = `<div class="diff-delete-block">${renderMathAndCodeInHtml(block.content)}</div>`;
     } else if (hasInlineEdits(block)) {
-      body.innerHTML = block.spans.map(renderSpanHtml).join("");
+      body.innerHTML = renderEditedSpansAsMarkdown(block.spans);
     } else {
       // Only the title changed; render body cleanly as legacy Markdown.
       body.innerHTML = renderMathAndCodeInHtml(block.content);
