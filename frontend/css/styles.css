@@ -584,9 +584,9 @@ body {
 .pill-delete { background: var(--diff-del-bg); color: var(--diff-del); }
 
 .preview-content {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: var(--preview-font-size);
-  line-height: 1.65;
+  line-height: 1.7;
   color: var(--diff-legacy);
   overflow-x: auto;
 }
