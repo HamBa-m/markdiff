@@ -55,33 +55,46 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
 
     sample_blocks = [
         Block(
-            id="abs00001",
-            title="Abstract: Problem & Contribution",
+            id="tut00001",
+            title="Welcome: How MarkDiff Works",
             content=(
-                "# Adaptive Policy Optimization under Non-Stationary Rewards\n\n"
-                "We study sequential decision-making in environments where the reward "
-                "function drifts over time. Our estimator reduces regret from "
-                "$O(T^{3/4})$ to $O(\\sqrt{T \\log T})$ under mild smoothness bounds."
+                "# MarkDiff Quick-Start & Typing Guide\n\n"
+                "Welcome to **MarkDiff** — an offline drafting workspace for research "
+                "papers with visual diff tracking and local Git versioning.\n\n"
+                "- Each card on the left is a **titled block** representing one core idea.\n"
+                "- Use **+ Add Block**, **↑ / ↓** to reorder, and **×** to remove blocks.\n"
+                "- Your `.md` file stays completely clean; block titles live in "
+                "`.markdiff/<name>.json`."
             ),
         ),
         Block(
-            id="thm00002",
-            title="Objective Function Formulation",
+            id="tut00002",
+            title="Markdown Formatting Rules",
             content=(
-                "## Mathematical Formulation\n\n"
-                "At each step $t$, the agent maximizes the discounted return:\n\n"
+                "## Markdown Essentials\n\n"
+                "Use standard Markdown syntax for prose structure:\n\n"
+                "- **Bold** with `**text**`, *italic* with `*text*`, and "
+                "`inline code` with backticks.\n"
+                "- Headings use `#` (Section), `##` (Subsection), and `###` (Subsubsection).\n"
+                "- Numbered lists work naturally:\n\n"
+                "1. Draft ideas block by block.\n"
+                "2. Review color-coded diffs in the right panel.\n"
+                "3. Commit milestones before major rewrites.\n\n"
+                "> Tip: Blockquotes start with `>` and export cleanly to LaTeX."
+            ),
+        ),
+        Block(
+            id="tut00003",
+            title="LaTeX Math & Code Snippets",
+            content=(
+                "## Scientific Notation & Code\n\n"
+                "Wrap inline math in single dollars like "
+                "$O(\\sqrt{T \\log T})$, or display equations in double dollars:\n\n"
                 "$$\n"
                 "J(\\theta) = \\mathbb{E}_{\\tau \\sim \\pi_\\theta}"
                 "\\left[ \\sum_{t=0}^{H} \\gamma^t r_t(s_t, a_t) \\right]\n"
                 "$$\n\n"
-                "where $\\gamma \\in (0, 1)$ is the discount factor."
-            ),
-        ),
-        Block(
-            id="alg00003",
-            title="Update Step Reference Code",
-            content=(
-                "## Implementation Sketch\n\n"
+                "Fenced code blocks are syntax-highlighted and kept atomic during diffs:\n\n"
                 "```python\n"
                 "def policy_update(params, grad, lr=1e-3, clip=0.2):\n"
                 "    norm = (grad ** 2).sum() ** 0.5\n"
@@ -90,11 +103,54 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
                 "```"
             ),
         ),
+        Block(
+            id="tut00004",
+            title="4-Color Diff & Git Versioning",
+            content=(
+                "## Tracking Changes & Versions\n\n"
+                "Try editing a word in this block to see live change tracking against "
+                "your latest Git commit:\n\n"
+                "- **Legacy (black/light):** unchanged text.\n"
+                "- **Added (green):** newly inserted words or blocks.\n"
+                "- **Edited (blue):** replaced text (hover to inspect previous text).\n"
+                "- **Deleted (red):** removed text or deleted blocks.\n\n"
+                "Use **Commit** to save a version, **Diff vs** to pick any baseline "
+                "commit, and **Revert** to restore an older snapshot."
+            ),
+        ),
+        Block(
+            id="tut00005",
+            title="Figures, Venue Templates & Export",
+            content=(
+                "## Figures, Templates & Export\n\n"
+                "- **Figures:** Click **Fig** on any block header to import an image "
+                "into `figures/`. MarkDiff inserts `![Caption](figures/file.png)`.\n"
+                "- **Templates:** Click **Templates** in the menubar to drag-and-drop "
+                "official `.sty`, `.cls`, or `.bst` venue files into `templates/`.\n"
+                "- **LaTeX / PDF:** Choose a preset in **Settings** (`article`, "
+                "`NeurIPS`, `ICLR`, `ICML`, `IJCAI`, `AAAI`, `ECAI`, `AAMAS`, `ACM`, "
+                "`IEEE`), then export a `.tex` script (**LaTeX**) or compile a PDF "
+                "with local `pdflatex` (**PDF**)."
+            ),
+        ),
+        Block(
+            id="tut00006",
+            title="Draft Repos, Layout & Shortcuts",
+            content=(
+                "## Workspace & UI Tips\n\n"
+                "- **New** creates an isolated draft repository (`papers/<slug>/`) with "
+                "its own `.git/`, single `.md` file, `figures/`, and `templates/`.\n"
+                "- **Open** switches between draft repositories and legacy flat drafts.\n"
+                "- Toggle **View: R/L** (side-by-side vs stacked), **Sync: ON/OFF**, "
+                "**Dark / Light**, and per-panel **A- / A+** font controls.\n"
+                "- Press `Ctrl+S` anytime to save and refresh the diff immediately."
+            ),
+        ),
     ]
     filename = storage.save_document("sample_paper.md", sample_blocks)
     git.commit_paths(
         [filename, storage.relative_manifest_path(filename)],
-        "Initial sample draft",
+        "Add MarkDiff tutorial and typing guide",
     )
 
 
