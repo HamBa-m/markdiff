@@ -55,6 +55,16 @@ class WorkspaceGit:
         if not self._run(["config", "user.email"], check=False).stdout.strip():
             self._run(["config", "user.email", "researcher@markdiff.local"])
 
+    def set_author(self, name: str, email: str) -> None:
+        """Update local Git author identity for commits in this workspace."""
+        self.ensure_repo()
+        cleaned_name = name.strip()
+        cleaned_email = email.strip()
+        if cleaned_name:
+            self._run(["config", "user.name", cleaned_name])
+        if cleaned_email:
+            self._run(["config", "user.email", cleaned_email])
+
     def has_commits(self) -> bool:
         """Return True if the repository has at least one commit."""
         if not self.is_initialized():

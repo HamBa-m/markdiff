@@ -8,7 +8,12 @@ from backend.app import create_app
 
 
 def test_document_lifecycle_diff_commit_revert_export(tmp_path: Path) -> None:
-    client = TestClient(create_app(workspace_dir=tmp_path))
+    client = TestClient(
+        create_app(
+            workspace_dir=tmp_path,
+            settings_path=tmp_path / "settings.json",
+        )
+    )
 
     # Health check
     health = client.get("/api/health")
@@ -73,3 +78,64 @@ def test_document_lifecycle_diff_commit_revert_export(tmp_path: Path) -> None:
     deleted = client.delete("/api/files/paper.md")
     assert deleted.status_code == 200
     assert client.get("/api/files").json() == []
+
+
+def test_settings_get_update_and_latex_author(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    cfg = tmp_path / "settings.json"
+    client = TestClient(create_app(workspace_dir=ws, settings_path=cfg))
+
+    initial = client.get("/api/settings")
+    assert initial.status_code == 200
+    assert initial.json()["settings"]["default_author"] == "Author"
+    assert initial.json()["restart_required"] is False
+
+    updated = client.put(
+        "/api/settings",
+        json={
+            "workspace_dir": str(ws),
+            "default_author": "Hamza Ba-mohammed",
+            "git_author_name": "Hamza",
+            "git_author_email": "hamza@example.com",
+            "pdflatex_path": "",
+            "autosave_delay_ms": 500,
+            "spellcheck": True,
+        },
+    )
+    assert updated.status_code == 200
+    data = updated.json()
+    assert data["settings"]["default_author"] == "Hamza Ba-mohammed"
+    assert data["settings"]["autosave_delay_ms"] == 500
+    assert data["settings"]["spellcheck"] is True
+    assert data["restart_required"] is False
+
+    # Verify default_author flows into LaTeX export
+    client.post(
+        "/api/files",
+        json={
+            "filename": "notes.md",
+            "title": "Intro",
+            "initial_content": "Hello world.",
+        },
+    )
+    tex = client.post("/api/files/notes.md/export/latex", json={})
+    assert tex.status_code == 200
+    assert r"\author{Hamza Ba-mohammed}" in tex.json()["tex_source"]
+
+    # Changing workspace_dir flags restart_required
+    other = tmp_path / "other_ws"
+    changed = client.put(
+        "/api/settings",
+        json={
+            "workspace_dir": str(other),
+            "default_author": "Hamza Ba-mohammed",
+            "git_author_name": "",
+            "git_author_email": "",
+            "pdflatex_path": "",
+            "autosave_delay_ms": 350,
+            "spellcheck": False,
+        },
+    )
+    assert changed.status_code == 200
+    assert changed.json()["restart_required"] is True
+    assert other.is_dir()

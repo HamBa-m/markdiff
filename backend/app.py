@@ -19,6 +19,7 @@ from backend.latex_export import (
     find_pdflatex,
 )
 from backend.models import (
+    AppSettings,
     Block,
     CommitInfo,
     CommitRequest,
@@ -30,7 +31,9 @@ from backend.models import (
     FigureUploadResponse,
     RevertRequest,
     SaveDocumentRequest,
+    SettingsResponse,
 )
+from backend.settings import SettingsStore
 from backend.storage import PaperStorage, normalize_md_filename
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -88,7 +91,10 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
     )
 
 
-def create_app(workspace_dir: Path | None = None) -> FastAPI:
+def create_app(
+    workspace_dir: Path | None = None,
+    settings_path: Path | None = None,
+) -> FastAPI:
     """Create and configure the MarkDiff FastAPI application."""
     app = FastAPI(title="MarkDiff", version="0.1.0")
 
@@ -99,12 +105,26 @@ def create_app(workspace_dir: Path | None = None) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    ws = (workspace_dir or DEFAULT_WORKSPACE).resolve()
+    settings_store = SettingsStore(settings_path)
+    env_workspace = os.environ.get("MARKDIFF_WORKSPACE")
+    saved_settings = settings_store.load(default_workspace=str(DEFAULT_WORKSPACE))
+    if workspace_dir is not None:
+        ws = workspace_dir.resolve()
+    elif env_workspace:
+        ws = Path(env_workspace).resolve()
+    else:
+        ws = Path(saved_settings.workspace_dir or DEFAULT_WORKSPACE).resolve()
+
     storage = PaperStorage(ws)
     git = WorkspaceGit(ws)
     git.ensure_repo()
+    if saved_settings.git_author_name or saved_settings.git_author_email:
+        git.set_author(saved_settings.git_author_name, saved_settings.git_author_email)
     if workspace_dir is None:
         _seed_sample_paper(storage, git)
+
+    def _current_settings() -> AppSettings:
+        return settings_store.load(default_workspace=str(ws))
 
     def _doc_paths(filename: str) -> list[str]:
         safe = normalize_md_filename(filename)
@@ -112,12 +132,56 @@ def create_app(workspace_dir: Path | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
+        cur = _current_settings()
         return {
             "status": "ok",
             "workspace": str(ws),
-            "pdflatex_available": find_pdflatex() is not None,
+            "pdflatex_available": find_pdflatex(cur.pdflatex_path) is not None,
             "git_head": git.head_commit(),
         }
+
+    @app.get("/api/settings", response_model=SettingsResponse)
+    def get_settings() -> SettingsResponse:
+        cur = _current_settings()
+        configured = Path(cur.workspace_dir).resolve() if cur.workspace_dir else ws
+        return SettingsResponse(
+            settings=cur,
+            effective_workspace=str(ws),
+            detected_pdflatex=find_pdflatex(cur.pdflatex_path),
+            restart_required=configured != ws,
+        )
+
+    @app.put("/api/settings", response_model=SettingsResponse)
+    def update_settings(payload: AppSettings) -> SettingsResponse:
+        cleaned_ws = payload.workspace_dir.strip() or str(ws)
+        target_ws = Path(cleaned_ws).expanduser().resolve()
+        try:
+            target_ws.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot access workspace directory '{target_ws}': {exc}",
+            ) from exc
+
+        updated = payload.model_copy(
+            update={
+                "workspace_dir": str(target_ws),
+                "default_author": payload.default_author.strip() or "Author",
+                "git_author_name": payload.git_author_name.strip(),
+                "git_author_email": payload.git_author_email.strip(),
+                "pdflatex_path": payload.pdflatex_path.strip(),
+            }
+        )
+        settings_store.save(updated)
+        if updated.git_author_name or updated.git_author_email:
+            git.set_author(updated.git_author_name, updated.git_author_email)
+
+        return SettingsResponse(
+            settings=updated,
+            effective_workspace=str(ws),
+            detected_pdflatex=find_pdflatex(updated.pdflatex_path),
+            restart_required=target_ws != ws,
+        )
 
     @app.get("/api/files", response_model=list[str])
     def list_files() -> list[str]:
@@ -313,8 +377,9 @@ def create_app(workspace_dir: Path | None = None) -> FastAPI:
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+        cur = _current_settings()
         doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
-        doc_author = payload.author or "Author"
+        doc_author = payload.author or cur.default_author or "Author"
         tex_source = blocks_to_latex(blocks, title=doc_title, author=doc_author)
         return ExportLatexResponse(
             filename=f"{Path(safe).stem}.tex",
@@ -335,11 +400,14 @@ def create_app(workspace_dir: Path | None = None) -> FastAPI:
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+        cur = _current_settings()
         doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
-        doc_author = payload.author or "Author"
+        doc_author = payload.author or cur.default_author or "Author"
         tex_source = blocks_to_latex(blocks, title=doc_title, author=doc_author)
         try:
-            pdf_bytes = compile_latex_to_pdf(tex_source, ws)
+            pdf_bytes = compile_latex_to_pdf(
+                tex_source, ws, pdflatex_override=cur.pdflatex_path
+            )
         except LatexCompileError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 

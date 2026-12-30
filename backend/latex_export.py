@@ -269,18 +269,31 @@ def blocks_to_latex(
     return "\n".join(header + body + footer)
 
 
-def find_pdflatex() -> str | None:
-    """Locate the local `pdflatex` executable if installed."""
+def find_pdflatex(override: str | None = None) -> str | None:
+    """Locate the local `pdflatex` executable, respecting an optional override."""
+    if override and override.strip():
+        candidate = override.strip()
+        if Path(candidate).is_file():
+            return candidate
+        resolved = shutil.which(candidate)
+        if resolved:
+            return resolved
+        return None
     return shutil.which("pdflatex")
 
 
-def compile_latex_to_pdf(tex_source: str, workspace_dir: Path) -> bytes:
+def compile_latex_to_pdf(
+    tex_source: str,
+    workspace_dir: Path,
+    *,
+    pdflatex_override: str | None = None,
+) -> bytes:
     """Compile a LaTeX script to PDF bytes using local `pdflatex`."""
-    pdflatex = find_pdflatex()
+    pdflatex = find_pdflatex(pdflatex_override)
     if not pdflatex:
         raise LatexCompileError(
             "Local `pdflatex` executable was not found on PATH. "
-            "Install MiKTeX or TeX Live to enable PDF export."
+            "Install MiKTeX or TeX Live, or set a custom path in Settings."
         )
 
     with tempfile.TemporaryDirectory(prefix="markdiff_pdf_") as tmp:
