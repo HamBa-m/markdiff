@@ -282,9 +282,11 @@ async function refreshDiff() {
 
   const s = diff.summary || {};
   els.diffSummary.textContent = `L:${s.legacy || 0} +${s.add || 0} ~${s.edit || 0} -${s.delete || 0}`;
-  els.baselineBadge.textContent = diff.baseline_commit
+  const baselineText = diff.baseline_commit
     ? `vs ${diff.baseline_commit}: ${diff.baseline_message || ""}`
     : "Uncommitted draft (no commits)";
+  els.baselineBadge.textContent = baselineText;
+  els.baselineBadge.title = baselineText;
 }
 
 function updateActiveBadge() {
