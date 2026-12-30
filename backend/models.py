@@ -118,6 +118,13 @@ class FigureUploadResponse(BaseModel):
     markdown_snippet: str
 
 
+class TemplateUploadResponse(BaseModel):
+    """Response after uploading a LaTeX template file into templates/."""
+
+    filename: str
+    relative_path: str
+
+
 class AppSettings(BaseModel):
     """Persisted local preferences configurable from the Settings modal."""
 

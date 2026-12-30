@@ -9,6 +9,7 @@ from backend.storage import (
     PaperStorage,
     normalize_md_filename,
     sanitize_figure_filename,
+    sanitize_template_filename,
 )
 
 
@@ -62,3 +63,21 @@ def test_figure_upload_and_sanitization(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         sanitize_figure_filename("malware.exe")
+
+
+def test_templates_dir_autocreated_and_lifecycle(tmp_path: Path) -> None:
+    storage = PaperStorage(tmp_path)
+    assert (tmp_path / "templates").is_dir()
+
+    name, rel = storage.save_template("neurips_2026.sty", b"% sty")
+    assert name == "neurips_2026.sty"
+    assert rel == "templates/neurips_2026.sty"
+    assert storage.list_templates() == ["neurips_2026.sty"]
+
+    storage.delete_template("neurips_2026.sty")
+    assert storage.list_templates() == []
+
+    with pytest.raises(ValueError):
+        sanitize_template_filename("../evil.sty")
+    with pytest.raises(ValueError):
+        sanitize_template_filename("bad.exe")

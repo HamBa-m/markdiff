@@ -18,6 +18,7 @@ from backend.models import Block
 
 MANIFEST_DIRNAME = ".markdiff"
 FIGURES_DIRNAME = "figures"
+TEMPLATES_DIRNAME = "templates"
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
 ALLOWED_FIGURE_EXTENSIONS = {
     ".png",
@@ -27,6 +28,15 @@ ALLOWED_FIGURE_EXTENSIONS = {
     ".svg",
     ".webp",
     ".pdf",
+}
+ALLOWED_TEMPLATE_EXTENSIONS = {
+    ".sty",
+    ".cls",
+    ".bst",
+    ".def",
+    ".clo",
+    ".bbx",
+    ".cbx",
 }
 BLOCK_SEPARATOR = "\n\n"
 
@@ -60,6 +70,27 @@ def sanitize_figure_filename(filename: str) -> str:
     return f"{stem}{suffix}"
 
 
+def sanitize_template_filename(filename: str) -> str:
+    """Validate and return a safe filename for an uploaded LaTeX template file."""
+    cleaned = filename.strip().replace("\\", "/")
+    if "/" in cleaned or cleaned.startswith("."):
+        raise ValueError(
+            f"Invalid template filename '{filename}': must be a plain filename."
+        )
+    suffix = Path(cleaned).suffix.lower()
+    if suffix not in ALLOWED_TEMPLATE_EXTENSIONS:
+        raise ValueError(
+            f"Unsupported template extension '{suffix}'. "
+            f"Allowed: {', '.join(sorted(ALLOWED_TEMPLATE_EXTENSIONS))}"
+        )
+    if not SAFE_NAME_RE.match(cleaned):
+        raise ValueError(
+            f"Invalid template filename '{filename}': "
+            "use letters, numbers, '.', '_', or '-'."
+        )
+    return cleaned
+
+
 def _new_block_id() -> str:
     return uuid.uuid4().hex[:8]
 
@@ -71,13 +102,15 @@ class PaperStorage:
         self.workspace_dir = workspace_dir.resolve()
         self.manifest_dir = self.workspace_dir / MANIFEST_DIRNAME
         self.figures_dir = self.workspace_dir / FIGURES_DIRNAME
+        self.templates_dir = self.workspace_dir / TEMPLATES_DIRNAME
         self.ensure_dirs()
 
     def ensure_dirs(self) -> None:
-        """Create workspace, manifest, and figures directories if missing."""
+        """Create workspace, manifest, figures, and templates directories if missing."""
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
         self.manifest_dir.mkdir(parents=True, exist_ok=True)
         self.figures_dir.mkdir(parents=True, exist_ok=True)
+        self.templates_dir.mkdir(parents=True, exist_ok=True)
 
     def md_path(self, filename: str) -> Path:
         """Return the resolved path to a `.md` file inside the workspace."""
@@ -280,3 +313,34 @@ class PaperStorage:
             target = self.figures_dir / safe
         target.write_bytes(data)
         return safe, f"{FIGURES_DIRNAME}/{safe}"
+
+    def list_templates(self) -> list[str]:
+        """List all template files in `templates/` sorted alphabetically."""
+        self.ensure_dirs()
+        return sorted(
+            p.name
+            for p in self.templates_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in ALLOWED_TEMPLATE_EXTENSIONS
+        )
+
+    def save_template(self, original_filename: str, data: bytes) -> tuple[str, str]:
+        """Save an uploaded LaTeX template file into `templates/`."""
+        self.ensure_dirs()
+        safe = sanitize_template_filename(original_filename)
+        target = (self.templates_dir / safe).resolve()
+        if target.parent != self.templates_dir:
+            raise ValueError(
+                f"Path escape detected for template '{original_filename}'."
+            )
+        target.write_bytes(data)
+        return safe, f"{TEMPLATES_DIRNAME}/{safe}"
+
+    def delete_template(self, filename: str) -> None:
+        """Delete a LaTeX template file from `templates/`."""
+        safe = sanitize_template_filename(filename)
+        target = (self.templates_dir / safe).resolve()
+        if target.parent != self.templates_dir:
+            raise ValueError(f"Path escape detected for template '{filename}'.")
+        if not target.is_file():
+            raise FileNotFoundError(f"Template '{safe}' not found.")
+        target.unlink()

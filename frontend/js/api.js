@@ -114,6 +114,28 @@ export async function uploadFigure(file) {
   return res.json();
 }
 
+export async function listTemplates() {
+  const res = await request("/api/templates");
+  return res.json();
+}
+
+export async function uploadTemplate(file) {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await request("/api/templates", {
+    method: "POST",
+    body: form,
+  });
+  return res.json();
+}
+
+export async function deleteTemplate(filename) {
+  const res = await request(`/api/templates/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+  });
+  return res.json();
+}
+
 export async function exportLatex(filename, blocks) {
   const res = await request(`/api/files/${encodeURIComponent(filename)}/export/latex`, {
     method: "POST",
