@@ -1,0 +1,118 @@
+"""Pydantic data models for MarkDiff documents, diffs, and Git history."""
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+DiffKind = Literal["legacy", "add", "delete", "edit"]
+
+
+class Block(BaseModel):
+    """A single Jupyter-style Markdown block with a core-idea title."""
+
+    id: str = Field(..., min_length=1, max_length=64)
+    title: str = Field(default="Untitled Block")
+    content: str = Field(default="")
+
+
+class Document(BaseModel):
+    """Full paper draft composed of ordered blocks."""
+
+    filename: str
+    blocks: list[Block] = Field(default_factory=list)
+    dirty: bool = False
+    head_commit: Optional[str] = None
+
+
+class CreateDocumentRequest(BaseModel):
+    """Payload for creating a new Markdown draft."""
+
+    filename: str = Field(..., min_length=1)
+    title: str = Field(default="Introduction")
+    initial_content: str = Field(default="")
+
+
+class SaveDocumentRequest(BaseModel):
+    """Payload for saving blocks to disk (or saving under a new filename)."""
+
+    blocks: list[Block]
+    new_filename: Optional[str] = None
+
+
+class CommitRequest(BaseModel):
+    """Payload for creating a Git commit snapshot."""
+
+    message: str = Field(..., min_length=1, max_length=200)
+    blocks: Optional[list[Block]] = None
+
+
+class CommitInfo(BaseModel):
+    """Summary metadata for a single Git commit."""
+
+    hash: str
+    short_hash: str
+    author: str
+    date: str
+    message: str
+
+
+class RevertRequest(BaseModel):
+    """Payload for reverting a document to a previous Git commit."""
+
+    commit_hash: str = Field(..., min_length=4, max_length=64)
+
+
+class DiffSpan(BaseModel):
+    """Atomic diff segment used by the visual renderer."""
+
+    kind: DiffKind
+    text: str
+    old_text: Optional[str] = None
+    is_math: bool = False
+    is_code: bool = False
+
+
+class BlockDiff(BaseModel):
+    """Diff representation for a single block comparing baseline vs working."""
+
+    id: str
+    status: DiffKind
+    title: str
+    old_title: Optional[str] = None
+    title_changed: bool = False
+    content: str
+    old_content: Optional[str] = None
+    spans: list[DiffSpan] = Field(default_factory=list)
+
+
+class DocumentDiffResponse(BaseModel):
+    """Full diff response for rendering in Panel B."""
+
+    filename: str
+    baseline_commit: Optional[str] = None
+    baseline_message: Optional[str] = None
+    blocks: list[BlockDiff]
+    summary: dict[str, int]
+
+
+class ExportLatexRequest(BaseModel):
+    """Options for converting the current draft to a LaTeX script."""
+
+    title: Optional[str] = None
+    author: Optional[str] = None
+    blocks: Optional[list[Block]] = None
+
+
+class ExportLatexResponse(BaseModel):
+    """Generated LaTeX script and suggested filename."""
+
+    filename: str
+    tex_source: str
+
+
+class FigureUploadResponse(BaseModel):
+    """Response after importing a figure into the local figures/ folder."""
+
+    filename: str
+    relative_path: str
+    markdown_snippet: str

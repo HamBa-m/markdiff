@@ -1,0 +1,23 @@
+[project]
+name = "markdiff"
+version = "0.1.0"
+description = "Lightweight offline web application for drafting research papers in Markdown with visual diff tracking and Git versioning."
+requires-python = ">=3.10"
+
+[tool.black]
+line-length = 88
+target-version = ["py310", "py311", "py312"]
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  \.venv
+  | node_modules
+  | papers
+  | frontend/vendor
+)/
+'''
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

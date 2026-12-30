@@ -1,0 +1,526 @@
+import * as api from "./api.js";
+import { renderPreviewBlocks } from "./diff_render.js";
+import { createScrollSync } from "./scroll_sync.js";
+
+const state = {
+  filename: null,
+  blocks: [],
+  dirty: false,
+  history: [],
+  baseline: "",
+  layout: "horizontal", // "horizontal" (R/L) | "vertical" (U/D)
+  pendingFigureBlockId: null,
+  saveTimer: null,
+  toastTimer: null,
+};
+
+const els = {
+  workspace: document.getElementById("workspace"),
+  activeFilename: document.getElementById("active-filename"),
+  dirtyIndicator: document.getElementById("dirty-indicator"),
+  editorBody: document.getElementById("editor-body"),
+  previewBody: document.getElementById("preview-body"),
+  baselineSelect: document.getElementById("baseline-select"),
+  baselineBadge: document.getElementById("baseline-badge"),
+  diffSummary: document.getElementById("diff-summary"),
+  toast: document.getElementById("status-toast"),
+  btnNew: document.getElementById("btn-new"),
+  btnOpen: document.getElementById("btn-open"),
+  btnSaveAs: document.getElementById("btn-save-as"),
+  btnDelete: document.getElementById("btn-delete"),
+  btnCommit: document.getElementById("btn-commit"),
+  btnRevert: document.getElementById("btn-revert"),
+  btnLayout: document.getElementById("btn-layout"),
+  btnSync: document.getElementById("btn-sync"),
+  btnPdf: document.getElementById("btn-export-pdf"),
+  btnTex: document.getElementById("btn-export-tex"),
+  btnAddBlock: document.getElementById("btn-add-block"),
+  figureInput: document.getElementById("figure-file-input"),
+  modalBackdrop: document.getElementById("modal-backdrop"),
+  modalTitle: document.getElementById("modal-title"),
+  modalContent: document.getElementById("modal-content"),
+  modalFooter: document.getElementById("modal-footer"),
+  modalClose: document.getElementById("modal-close"),
+};
+
+const scrollSync = createScrollSync(els.editorBody, els.previewBody);
+
+function showToast(message, isError = false) {
+  clearTimeout(state.toastTimer);
+  els.toast.textContent = message;
+  els.toast.style.color = isError ? "#b91c1c" : "#1d4ed8";
+  state.toastTimer = setTimeout(() => {
+    els.toast.textContent = "";
+  }, 4000);
+}
+
+function newBlockId() {
+  return Math.random().toString(16).slice(2, 10);
+}
+
+function setDirty(flag) {
+  state.dirty = flag;
+  els.dirtyIndicator.classList.toggle("hidden", !flag);
+}
+
+function closeModal() {
+  els.modalBackdrop.classList.add("hidden");
+  els.modalContent.innerHTML = "";
+  els.modalFooter.innerHTML = "";
+}
+
+function openModal(title, contentNodes, footerButtons = []) {
+  els.modalTitle.textContent = title;
+  els.modalContent.innerHTML = "";
+  els.modalFooter.innerHTML = "";
+  for (const node of contentNodes) els.modalContent.appendChild(node);
+  for (const btn of footerButtons) els.modalFooter.appendChild(btn);
+  els.modalBackdrop.classList.remove("hidden");
+}
+
+function makeBtn(label, className, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = className;
+  b.textContent = label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderEditor() {
+  els.editorBody.innerHTML = "";
+  if (!state.filename) {
+    els.editorBody.innerHTML = `<div class="empty-state">Create or open a Markdown draft to begin.</div>`;
+    return;
+  }
+
+  state.blocks.forEach((block, idx) => {
+    const card = document.createElement("div");
+    card.className = "block-card";
+    card.dataset.blockId = block.id;
+
+    const header = document.createElement("div");
+    header.className = "block-card-header";
+
+    const indexTag = document.createElement("span");
+    indexTag.className = "block-index";
+    indexTag.textContent = `[${idx + 1}]`;
+
+    const titleInput = document.createElement("input");
+    titleInput.type = "text";
+    titleInput.className = "block-title-input";
+    titleInput.value = block.title;
+    titleInput.placeholder = "Block core idea...";
+    titleInput.addEventListener("input", () => {
+      block.title = titleInput.value;
+      scheduleSaveAndDiff();
+    });
+
+    const controls = document.createElement("div");
+    controls.className = "block-controls";
+
+    const figBtn = makeBtn("Fig", "icon-btn", () => {
+      state.pendingFigureBlockId = block.id;
+      els.figureInput.value = "";
+      els.figureInput.click();
+    });
+    figBtn.title = "Import figure into this block";
+
+    const upBtn = makeBtn("↑", "icon-btn", () => {
+      if (idx === 0) return;
+      const [moved] = state.blocks.splice(idx, 1);
+      state.blocks.splice(idx - 1, 0, moved);
+      renderEditor();
+      scheduleSaveAndDiff(0);
+    });
+    upBtn.title = "Move block up";
+
+    const downBtn = makeBtn("↓", "icon-btn", () => {
+      if (idx === state.blocks.length - 1) return;
+      const [moved] = state.blocks.splice(idx, 1);
+      state.blocks.splice(idx + 1, 0, moved);
+      renderEditor();
+      scheduleSaveAndDiff(0);
+    });
+    downBtn.title = "Move block down";
+
+    const delBtn = makeBtn("×", "icon-btn danger", () => {
+      state.blocks.splice(idx, 1);
+      renderEditor();
+      scheduleSaveAndDiff(0);
+    });
+    delBtn.title = "Delete block";
+
+    controls.append(figBtn, upBtn, downBtn, delBtn);
+    header.append(indexTag, titleInput, controls);
+
+    const textarea = document.createElement("textarea");
+    textarea.className = "block-textarea";
+    textarea.value = block.content;
+    textarea.placeholder = "Write Markdown, $LaTeX$ math, $$equations$$, or ```code```...";
+    autoSize(textarea);
+    textarea.addEventListener("input", () => {
+      block.content = textarea.value;
+      autoSize(textarea);
+      scheduleSaveAndDiff();
+    });
+
+    card.append(header, textarea);
+    els.editorBody.appendChild(card);
+  });
+}
+
+function autoSize(textarea) {
+  textarea.style.height = "auto";
+  textarea.style.height = `${Math.max(92, textarea.scrollHeight + 4)}px`;
+}
+
+function scheduleSaveAndDiff(delayMs = 350) {
+  setDirty(true);
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(() => {
+    persistAndRefreshDiff();
+  }, delayMs);
+}
+
+async function persistAndRefreshDiff() {
+  if (!state.filename) return;
+  try {
+    const saved = await api.saveFile(state.filename, state.blocks);
+    setDirty(saved.dirty);
+    await refreshDiff();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function refreshHistory() {
+  if (!state.filename) return;
+  state.history = await api.getHistory(state.filename);
+  els.baselineSelect.innerHTML = `<option value="">HEAD (latest commit)</option>`;
+  for (const commit of state.history) {
+    const opt = document.createElement("option");
+    opt.value = commit.short_hash;
+    opt.textContent = `${commit.short_hash} — ${commit.message}`;
+    if (state.baseline === commit.short_hash) opt.selected = true;
+    els.baselineSelect.appendChild(opt);
+  }
+}
+
+async function refreshDiff() {
+  if (!state.filename) return;
+  const diff = await api.getDiff(state.filename, state.baseline);
+  renderPreviewBlocks(els.previewBody, diff.blocks);
+
+  // Reflect block diff status color on editor left border.
+  const statusById = new Map(diff.blocks.map((b) => [b.id, b.status]));
+  for (const card of els.editorBody.querySelectorAll(".block-card")) {
+    card.classList.remove("status-legacy", "status-add", "status-edit");
+    const st = statusById.get(card.dataset.blockId);
+    if (st && st !== "delete") card.classList.add(`status-${st}`);
+  }
+
+  const s = diff.summary || {};
+  els.diffSummary.textContent = `L:${s.legacy || 0} +${s.add || 0} ~${s.edit || 0} -${s.delete || 0}`;
+  els.baselineBadge.textContent = diff.baseline_commit
+    ? `vs ${diff.baseline_commit}: ${diff.baseline_message || ""}`
+    : "Uncommitted draft (no commits)";
+}
+
+async function openDocument(filename) {
+  const doc = await api.loadFile(filename);
+  state.filename = doc.filename;
+  state.blocks = doc.blocks;
+  state.baseline = "";
+  setDirty(doc.dirty);
+  els.activeFilename.textContent = doc.filename;
+  renderEditor();
+  await refreshHistory();
+  await refreshDiff();
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/* ---- Menubar Handlers ---- */
+
+els.btnNew.addEventListener("click", () => {
+  const wrap = document.createElement("div");
+  wrap.className = "form-field";
+  wrap.innerHTML = `
+    <label for="new-fname">Filename (.md)</label>
+    <input id="new-fname" type="text" placeholder="my_paper.md" />
+    <label for="new-title">First Block Title (Core Idea)</label>
+    <input id="new-title" type="text" value="Abstract" />
+  `;
+  const cancel = makeBtn("Cancel", "mb-btn", closeModal);
+  const create = makeBtn("Create", "mb-btn mb-primary", async () => {
+    const fname = wrap.querySelector("#new-fname").value.trim();
+    const title = wrap.querySelector("#new-title").value.trim() || "Abstract";
+    if (!fname) return showToast("Enter a filename.", true);
+    try {
+      const doc = await api.createFile(fname, title, "");
+      closeModal();
+      await openDocument(doc.filename);
+      showToast(`Created ${doc.filename}`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  openModal("Create New Draft", [wrap], [cancel, create]);
+});
+
+els.btnOpen.addEventListener("click", async () => {
+  try {
+    const files = await api.listFiles();
+    if (!files.length) {
+      return showToast("No drafts found yet. Click New to create one.");
+    }
+    const items = files.map((fname) => {
+      const row = document.createElement("div");
+      row.className = "list-item";
+      const label = document.createElement("span");
+      label.textContent = fname;
+      label.style.fontFamily = "var(--mono)";
+      const openBtn = makeBtn("Open", "small-btn", async () => {
+        closeModal();
+        await openDocument(fname);
+      });
+      row.append(label, openBtn);
+      return row;
+    });
+    openModal("Open Draft", items, [makeBtn("Close", "mb-btn", closeModal)]);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+els.btnSaveAs.addEventListener("click", () => {
+  if (!state.filename) return;
+  const wrap = document.createElement("div");
+  wrap.className = "form-field";
+  wrap.innerHTML = `
+    <label for="save-as-name">Save Copy As (.md)</label>
+    <input id="save-as-name" type="text" value="${state.filename.replace(/\.md$/i, "_copy.md")}" />
+  `;
+  const save = makeBtn("Save As", "mb-btn mb-primary", async () => {
+    const target = wrap.querySelector("#save-as-name").value.trim();
+    if (!target) return showToast("Enter a filename.", true);
+    try {
+      const doc = await api.saveFile(state.filename, state.blocks, target);
+      closeModal();
+      await openDocument(doc.filename);
+      showToast(`Saved as ${doc.filename}`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  openModal("Save File As", [wrap], [makeBtn("Cancel", "mb-btn", closeModal), save]);
+});
+
+els.btnDelete.addEventListener("click", () => {
+  if (!state.filename) return;
+  const msg = document.createElement("p");
+  msg.textContent = `Delete "${state.filename}" and its sidecar block manifest from disk? Previously committed versions remain recoverable via Git.`;
+  const confirmBtn = makeBtn("Delete File", "mb-btn mb-danger", async () => {
+    try {
+      const deleted = state.filename;
+      await api.deleteFile(deleted);
+      closeModal();
+      const remaining = await api.listFiles();
+      if (remaining.length) {
+        await openDocument(remaining[0]);
+      } else {
+        state.filename = null;
+        state.blocks = [];
+        els.activeFilename.textContent = "—";
+        renderEditor();
+        els.previewBody.innerHTML = "";
+      }
+      showToast(`Deleted ${deleted}`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  openModal("Confirm Delete", [msg], [makeBtn("Cancel", "mb-btn", closeModal), confirmBtn]);
+});
+
+els.btnCommit.addEventListener("click", () => {
+  if (!state.filename) return;
+  const wrap = document.createElement("div");
+  wrap.className = "form-field";
+  wrap.innerHTML = `
+    <label for="commit-msg">Commit Message</label>
+    <input id="commit-msg" type="text" placeholder="Refine problem formulation & notation" />
+  `;
+  const commit = makeBtn("Commit Version", "mb-btn mb-primary", async () => {
+    const message = wrap.querySelector("#commit-msg").value.trim();
+    if (!message) return showToast("Commit message is required.", true);
+    try {
+      const info = await api.commitFile(state.filename, message, state.blocks);
+      state.baseline = "";
+      setDirty(false);
+      closeModal();
+      await refreshHistory();
+      await refreshDiff();
+      showToast(`Committed ${info.short_hash}`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+  openModal("Commit New Version", [wrap], [makeBtn("Cancel", "mb-btn", closeModal), commit]);
+});
+
+els.btnRevert.addEventListener("click", async () => {
+  if (!state.filename) return;
+  await refreshHistory();
+  if (!state.history.length) {
+    return showToast("No committed versions exist yet.");
+  }
+  const rows = state.history.map((c) => {
+    const row = document.createElement("div");
+    row.className = "list-item";
+    const left = document.createElement("div");
+    left.innerHTML = `<div><strong>${c.message}</strong></div><div class="commit-meta">${c.short_hash} · ${c.date} · ${c.author}</div>`;
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "6px";
+
+    const diffBtn = makeBtn("Diff", "small-btn", async () => {
+      state.baseline = c.short_hash;
+      els.baselineSelect.value = c.short_hash;
+      closeModal();
+      await refreshDiff();
+    });
+    const revBtn = makeBtn("Revert", "small-btn", async () => {
+      try {
+        const doc = await api.revertFile(state.filename, c.hash);
+        state.blocks = doc.blocks;
+        state.baseline = "";
+        setDirty(doc.dirty);
+        renderEditor();
+        closeModal();
+        await refreshHistory();
+        await refreshDiff();
+        showToast(`Reverted to ${c.short_hash}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+    actions.append(diffBtn, revBtn);
+    row.append(left, actions);
+    return row;
+  });
+  openModal("Version History & Revert", rows, [makeBtn("Close", "mb-btn", closeModal)]);
+});
+
+els.btnLayout.addEventListener("click", () => {
+  state.layout = state.layout === "horizontal" ? "vertical" : "horizontal";
+  els.workspace.classList.toggle("layout-horizontal", state.layout === "horizontal");
+  els.workspace.classList.toggle("layout-vertical", state.layout === "vertical");
+  els.btnLayout.textContent = state.layout === "horizontal" ? "View: R/L" : "View: U/D";
+});
+
+els.btnSync.addEventListener("click", () => {
+  const on = scrollSync.toggle();
+  els.btnSync.textContent = on ? "Sync: ON" : "Sync: OFF";
+  els.btnSync.classList.toggle("mb-active", on);
+});
+
+els.btnTex.addEventListener("click", async () => {
+  if (!state.filename) return;
+  try {
+    const res = await api.exportLatex(state.filename, state.blocks);
+    downloadBlob(new Blob([res.tex_source], { type: "text/x-tex" }), res.filename);
+    showToast(`Exported ${res.filename}`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+els.btnPdf.addEventListener("click", async () => {
+  if (!state.filename) return;
+  showToast("Compiling PDF via pdflatex...");
+  try {
+    const blob = await api.exportPdf(state.filename, state.blocks);
+    const pdfName = state.filename.replace(/\.md$/i, ".pdf");
+    downloadBlob(blob, pdfName);
+    showToast(`Exported ${pdfName}`);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+els.btnAddBlock.addEventListener("click", () => {
+  if (!state.filename) return;
+  state.blocks.push({
+    id: newBlockId(),
+    title: `Section ${state.blocks.length + 1}`,
+    content: "",
+  });
+  renderEditor();
+  scheduleSaveAndDiff(0);
+});
+
+els.baselineSelect.addEventListener("change", async () => {
+  state.baseline = els.baselineSelect.value;
+  await refreshDiff();
+});
+
+els.figureInput.addEventListener("change", async () => {
+  const file = els.figureInput.files?.[0];
+  if (!file || !state.pendingFigureBlockId) return;
+  try {
+    const res = await api.uploadFigure(file);
+    const block = state.blocks.find((b) => b.id === state.pendingFigureBlockId);
+    if (block) {
+      block.content = block.content
+        ? `${block.content}\n\n${res.markdown_snippet}`
+        : res.markdown_snippet;
+      renderEditor();
+      scheduleSaveAndDiff(0);
+      showToast(`Imported ${res.relative_path}`);
+    }
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    state.pendingFigureBlockId = null;
+  }
+});
+
+els.modalClose.addEventListener("click", closeModal);
+els.modalBackdrop.addEventListener("click", (e) => {
+  if (e.target === els.modalBackdrop) closeModal();
+});
+
+// Keyboard shortcut: Ctrl+S saves immediately.
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    clearTimeout(state.saveTimer);
+    persistAndRefreshDiff().then(() => showToast("Saved draft"));
+  }
+});
+
+async function init() {
+  try {
+    const files = await api.listFiles();
+    if (files.length) {
+      await openDocument(files[0]);
+    } else {
+      renderEditor();
+    }
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+init();
