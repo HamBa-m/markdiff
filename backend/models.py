@@ -22,6 +22,28 @@ class Document(BaseModel):
     blocks: list[Block] = Field(default_factory=list)
     dirty: bool = False
     head_commit: Optional[str] = None
+    project_id: Optional[str] = None
+    branch: Optional[str] = None
+
+
+class ProjectInfo(BaseModel):
+    """Summary metadata for a single project-per-folder draft Git repository."""
+
+    id: str
+    filename: str
+    branch: Optional[str] = None
+    dirty: bool = False
+    head_commit: Optional[str] = None
+    last_commit_message: Optional[str] = None
+    last_commit_date: Optional[str] = None
+
+
+class CreateProjectRequest(BaseModel):
+    """Payload for creating a new isolated draft Git repository."""
+
+    name: str = Field(..., min_length=1, max_length=80)
+    title: str = Field(default="Abstract")
+    initial_content: str = Field(default="")
 
 
 class CreateDocumentRequest(BaseModel):

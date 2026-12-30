@@ -3,6 +3,8 @@ import { renderPreviewBlocks } from "./diff_render.js?v=2";
 import { createScrollSync } from "./scroll_sync.js?v=2";
 
 const state = {
+  projectId: null, // non-null for project-per-folder repos, null for legacy flat files
+  branch: null,
   filename: null,
   blocks: [],
   dirty: false,
@@ -241,7 +243,7 @@ function scheduleSaveAndDiff(delayMs = state.autosaveDelayMs) {
 async function persistAndRefreshDiff() {
   if (!state.filename) return;
   try {
-    const saved = await api.saveFile(state.filename, state.blocks);
+    const saved = await api.saveFile(state.filename, state.blocks, null, state.projectId);
     setDirty(saved.dirty);
     await refreshDiff();
   } catch (err) {
@@ -251,7 +253,7 @@ async function persistAndRefreshDiff() {
 
 async function refreshHistory() {
   if (!state.filename) return;
-  state.history = await api.getHistory(state.filename);
+  state.history = await api.getHistory(state.filename, state.projectId);
   els.baselineSelect.innerHTML = `<option value="">HEAD (latest commit)</option>`;
   for (const commit of state.history) {
     const opt = document.createElement("option");
@@ -264,8 +266,11 @@ async function refreshHistory() {
 
 async function refreshDiff() {
   if (!state.filename) return;
-  const diff = await api.getDiff(state.filename, state.baseline);
-  renderPreviewBlocks(els.previewBody, diff.blocks);
+  const diff = await api.getDiff(state.filename, state.baseline, state.projectId);
+  const figuresBase = state.projectId
+    ? `/project-figures/${encodeURIComponent(state.projectId)}/`
+    : "/figures/";
+  renderPreviewBlocks(els.previewBody, diff.blocks, figuresBase);
 
   // Reflect block diff status color on editor left border.
   const statusById = new Map(diff.blocks.map((b) => [b.id, b.status]));
@@ -282,13 +287,28 @@ async function refreshDiff() {
     : "Uncommitted draft (no commits)";
 }
 
-async function openDocument(filename) {
-  const doc = await api.loadFile(filename);
+function updateActiveBadge() {
+  if (!state.filename) {
+    els.activeFilename.textContent = "—";
+    return;
+  }
+  if (state.projectId) {
+    const br = state.branch ? ` [${state.branch}]` : "";
+    els.activeFilename.textContent = `${state.projectId}${br}`;
+  } else {
+    els.activeFilename.textContent = state.filename;
+  }
+}
+
+async function openDocument(filename, projectId = null) {
+  const doc = await api.loadFile(filename, projectId);
+  state.projectId = doc.project_id || projectId || null;
+  state.branch = doc.branch || null;
   state.filename = doc.filename;
   state.blocks = doc.blocks;
   state.baseline = "";
   setDirty(doc.dirty);
-  els.activeFilename.textContent = doc.filename;
+  updateActiveBadge();
   renderEditor();
   await refreshHistory();
   await refreshDiff();
@@ -311,48 +331,82 @@ els.btnNew.addEventListener("click", () => {
   const wrap = document.createElement("div");
   wrap.className = "form-field";
   wrap.innerHTML = `
-    <label for="new-fname">Filename (.md)</label>
-    <input id="new-fname" type="text" placeholder="my_paper.md" />
+    <label for="new-fname">Draft Repository Name</label>
+    <input id="new-fname" type="text" placeholder="neurips_2026" />
+    <p class="settings-hint">Creates an isolated folder with its own <code>.git/</code>, <code>figures/</code>, <code>templates/</code>, and 1 <code>.md</code> draft.</p>
     <label for="new-title">First Block Title (Core Idea)</label>
     <input id="new-title" type="text" value="Abstract" />
   `;
   const cancel = makeBtn("Cancel", "mb-btn", closeModal);
-  const create = makeBtn("Create", "mb-btn mb-primary", async () => {
-    const fname = wrap.querySelector("#new-fname").value.trim();
+  const create = makeBtn("Create Repo", "mb-btn mb-primary", async () => {
+    const name = wrap.querySelector("#new-fname").value.trim();
     const title = wrap.querySelector("#new-title").value.trim() || "Abstract";
-    if (!fname) return showToast("Enter a filename.", true);
+    if (!name) return showToast("Enter a draft name.", true);
     try {
-      const doc = await api.createFile(fname, title, "");
+      const doc = await api.createProject(name, title, "");
       closeModal();
-      await openDocument(doc.filename);
-      showToast(`Created ${doc.filename}`);
+      await openDocument(doc.filename, doc.project_id);
+      showToast(`Created repo ${doc.project_id}/`);
     } catch (err) {
       showToast(err.message, true);
     }
   });
-  openModal("Create New Draft", [wrap], [cancel, create]);
+  openModal("Create New Draft Repo", [wrap], [cancel, create]);
 });
 
 els.btnOpen.addEventListener("click", async () => {
   try {
-    const files = await api.listFiles();
-    if (!files.length) {
+    const [projects, legacyFiles] = await Promise.all([
+      api.listProjects(),
+      api.listFiles(),
+    ]);
+    if (!projects.length && !legacyFiles.length) {
       return showToast("No drafts found yet. Click New to create one.");
     }
-    const items = files.map((fname) => {
-      const row = document.createElement("div");
-      row.className = "list-item";
-      const label = document.createElement("span");
-      label.textContent = fname;
-      label.style.fontFamily = "var(--mono)";
-      const openBtn = makeBtn("Open", "small-btn", async () => {
-        closeModal();
-        await openDocument(fname);
-      });
-      row.append(label, openBtn);
-      return row;
-    });
-    openModal("Open Draft", items, [makeBtn("Close", "mb-btn", closeModal)]);
+    const nodes = [];
+    if (projects.length) {
+      const h = document.createElement("p");
+      h.className = "settings-hint";
+      h.innerHTML = "<strong>Draft Repositories (isolated Git repos)</strong>";
+      nodes.push(h);
+      for (const proj of projects) {
+        const row = document.createElement("div");
+        row.className = "list-item";
+        const left = document.createElement("div");
+        const branchTag = proj.branch ? ` [${proj.branch}]` : "";
+        const dirtyTag = proj.dirty ? " · uncommitted" : " · clean";
+        const lastMsg = proj.last_commit_message
+          ? `${proj.head_commit} — ${proj.last_commit_message}`
+          : "no commits yet";
+        left.innerHTML = `<div><strong style="font-family:var(--mono)">${proj.id}</strong><span class="commit-meta">${branchTag}${dirtyTag}</span></div><div class="commit-meta">${lastMsg}</div>`;
+        const openBtn = makeBtn("Open", "small-btn", async () => {
+          closeModal();
+          await openDocument(proj.filename, proj.id);
+        });
+        row.append(left, openBtn);
+        nodes.push(row);
+      }
+    }
+    if (legacyFiles.length) {
+      const h = document.createElement("p");
+      h.className = "settings-hint";
+      h.innerHTML = "<strong>Legacy Flat Drafts (papers/)</strong>";
+      nodes.push(h);
+      for (const fname of legacyFiles) {
+        const row = document.createElement("div");
+        row.className = "list-item";
+        const label = document.createElement("span");
+        label.textContent = fname;
+        label.style.fontFamily = "var(--mono)";
+        const openBtn = makeBtn("Open", "small-btn", async () => {
+          closeModal();
+          await openDocument(fname, null);
+        });
+        row.append(label, openBtn);
+        nodes.push(row);
+      }
+    }
+    openModal("Open Draft", nodes, [makeBtn("Close", "mb-btn", closeModal)]);
   } catch (err) {
     showToast(err.message, true);
   }
@@ -360,20 +414,26 @@ els.btnOpen.addEventListener("click", async () => {
 
 els.btnSaveAs.addEventListener("click", () => {
   if (!state.filename) return;
+  const labelText = state.projectId
+    ? "Clone to New Draft Repo Name"
+    : "Save Copy As (.md)";
+  const defaultVal = state.projectId
+    ? `${state.projectId}_copy`
+    : state.filename.replace(/\.md$/i, "_copy.md");
   const wrap = document.createElement("div");
   wrap.className = "form-field";
   wrap.innerHTML = `
-    <label for="save-as-name">Save Copy As (.md)</label>
-    <input id="save-as-name" type="text" value="${state.filename.replace(/\.md$/i, "_copy.md")}" />
+    <label for="save-as-name">${labelText}</label>
+    <input id="save-as-name" type="text" value="${defaultVal}" />
   `;
   const save = makeBtn("Save As", "mb-btn mb-primary", async () => {
     const target = wrap.querySelector("#save-as-name").value.trim();
-    if (!target) return showToast("Enter a filename.", true);
+    if (!target) return showToast("Enter a name.", true);
     try {
-      const doc = await api.saveFile(state.filename, state.blocks, target);
+      const doc = await api.saveFile(state.filename, state.blocks, target, state.projectId);
       closeModal();
-      await openDocument(doc.filename);
-      showToast(`Saved as ${doc.filename}`);
+      await openDocument(doc.filename, doc.project_id || null);
+      showToast(`Saved as ${doc.project_id || doc.filename}`);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -384,23 +444,32 @@ els.btnSaveAs.addEventListener("click", () => {
 els.btnDelete.addEventListener("click", () => {
   if (!state.filename) return;
   const msg = document.createElement("p");
-  msg.textContent = `Delete "${state.filename}" and its sidecar block manifest from disk? Previously committed versions remain recoverable via Git.`;
-  const confirmBtn = makeBtn("Delete File", "mb-btn mb-danger", async () => {
+  msg.textContent = state.projectId
+    ? `Delete the entire "${state.projectId}/" draft repository (including its .git, figures, and templates) from disk?`
+    : `Delete "${state.filename}" and its sidecar block manifest from disk? Previously committed versions remain recoverable via Git.`;
+  const confirmBtn = makeBtn("Delete", "mb-btn mb-danger", async () => {
     try {
-      const deleted = state.filename;
-      await api.deleteFile(deleted);
+      const deletedLabel = state.projectId || state.filename;
+      await api.deleteFile(state.filename, state.projectId);
       closeModal();
-      const remaining = await api.listFiles();
-      if (remaining.length) {
-        await openDocument(remaining[0]);
+      const [remainingProjects, remainingFiles] = await Promise.all([
+        api.listProjects(),
+        api.listFiles(),
+      ]);
+      if (remainingProjects.length) {
+        await openDocument(remainingProjects[0].filename, remainingProjects[0].id);
+      } else if (remainingFiles.length) {
+        await openDocument(remainingFiles[0], null);
       } else {
+        state.projectId = null;
+        state.branch = null;
         state.filename = null;
         state.blocks = [];
-        els.activeFilename.textContent = "—";
+        updateActiveBadge();
         renderEditor();
         els.previewBody.innerHTML = "";
       }
-      showToast(`Deleted ${deleted}`);
+      showToast(`Deleted ${deletedLabel}`);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -420,7 +489,7 @@ els.btnCommit.addEventListener("click", () => {
     const message = wrap.querySelector("#commit-msg").value.trim();
     if (!message) return showToast("Commit message is required.", true);
     try {
-      const info = await api.commitFile(state.filename, message, state.blocks);
+      const info = await api.commitFile(state.filename, message, state.blocks, state.projectId);
       state.baseline = "";
       setDirty(false);
       closeModal();
@@ -457,7 +526,7 @@ els.btnRevert.addEventListener("click", async () => {
     });
     const revBtn = makeBtn("Revert", "small-btn", async () => {
       try {
-        const doc = await api.revertFile(state.filename, c.hash);
+        const doc = await api.revertFile(state.filename, c.hash, state.projectId);
         state.blocks = doc.blocks;
         state.baseline = "";
         setDirty(doc.dirty);
@@ -518,7 +587,7 @@ window.addEventListener("resize", () => {
 els.btnTex.addEventListener("click", async () => {
   if (!state.filename) return;
   try {
-    const res = await api.exportLatex(state.filename, state.blocks);
+    const res = await api.exportLatex(state.filename, state.blocks, state.projectId);
     downloadBlob(new Blob([res.tex_source], { type: "text/x-tex" }), res.filename);
     showToast(`Exported ${res.filename}`);
   } catch (err) {
@@ -530,7 +599,7 @@ els.btnPdf.addEventListener("click", async () => {
   if (!state.filename) return;
   showToast("Compiling PDF via pdflatex...");
   try {
-    const blob = await api.exportPdf(state.filename, state.blocks);
+    const blob = await api.exportPdf(state.filename, state.blocks, state.projectId);
     const pdfName = state.filename.replace(/\.md$/i, ".pdf");
     downloadBlob(blob, pdfName);
     showToast(`Exported ${pdfName}`);
@@ -543,8 +612,11 @@ els.btnTemplates.addEventListener("click", async () => {
   try {
     const wrap = document.createElement("div");
     wrap.className = "form-field";
+    const scopeLabel = state.projectId
+      ? `<code>${state.projectId}/templates/</code>`
+      : `<code>templates/</code>`;
     wrap.innerHTML = `
-      <p class="settings-hint">Files are stored in <code>templates/</code> inside your workspace and copied into <code>pdflatex</code> during PDF export.</p>
+      <p class="settings-hint">Files are stored in ${scopeLabel} and copied into <code>pdflatex</code> during PDF export.</p>
       <div class="template-dropzone" id="template-dropzone" tabindex="0">
         Drop <code>.sty</code>, <code>.cls</code>, <code>.bst</code> files here, or click to select
         <input type="file" id="template-file-input" accept=".sty,.cls,.bst,.def,.clo,.bbx,.cbx" multiple hidden />
@@ -557,7 +629,7 @@ els.btnTemplates.addEventListener("click", async () => {
     const tplList = wrap.querySelector("#template-list");
 
     const renderTemplateList = async () => {
-      const files = await api.listTemplates();
+      const files = await api.listTemplates(state.projectId);
       tplList.innerHTML = "";
       if (!files.length) {
         const empty = document.createElement("p");
@@ -573,7 +645,7 @@ els.btnTemplates.addEventListener("click", async () => {
         label.textContent = fname;
         const rmBtn = makeBtn("×", "icon-btn danger", async () => {
           try {
-            await api.deleteTemplate(fname);
+            await api.deleteTemplate(fname, state.projectId);
             await renderTemplateList();
             showToast(`Removed template ${fname}`);
           } catch (err) {
@@ -589,7 +661,7 @@ els.btnTemplates.addEventListener("click", async () => {
     const handleTemplateFiles = async (fileList) => {
       for (const file of Array.from(fileList || [])) {
         try {
-          const uploaded = await api.uploadTemplate(file);
+          const uploaded = await api.uploadTemplate(file, state.projectId);
           showToast(`Added ${uploaded.relative_path}`);
         } catch (err) {
           showToast(err.message, true);
@@ -766,7 +838,7 @@ els.figureInput.addEventListener("change", async () => {
   const file = els.figureInput.files?.[0];
   if (!file || !state.pendingFigureBlockId) return;
   try {
-    const res = await api.uploadFigure(file);
+    const res = await api.uploadFigure(file, state.projectId);
     const block = state.blocks.find((b) => b.id === state.pendingFigureBlockId);
     if (block) {
       block.content = block.content
@@ -809,9 +881,11 @@ async function init() {
     // Keep sensible defaults if settings endpoint is unavailable.
   }
   try {
-    const files = await api.listFiles();
-    if (files.length) {
-      await openDocument(files[0]);
+    const [projects, files] = await Promise.all([api.listProjects(), api.listFiles()]);
+    if (projects.length) {
+      await openDocument(projects[0].filename, projects[0].id);
+    } else if (files.length) {
+      await openDocument(files[0], null);
     } else {
       renderEditor();
     }

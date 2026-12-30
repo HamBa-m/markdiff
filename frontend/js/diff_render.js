@@ -26,7 +26,11 @@ function renderKatexSafe(tex, displayMode) {
   }
 }
 
-function renderMathAndCodeInHtml(rawMarkdown) {
+function rewriteFigureUrls(html, figuresBase = "/figures/") {
+  return html.replace(/src="figures\//g, `src="${figuresBase}`);
+}
+
+function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
   // Extract fenced code blocks and math BEFORE calling marked so math isn't mangled.
   const placeholders = [];
   const stash = (html) => {
@@ -61,8 +65,8 @@ function renderMathAndCodeInHtml(rawMarkdown) {
 
   let html = typeof window.marked !== "undefined" ? window.marked.parse(text) : `<p>${escapeHtml(text)}</p>`;
 
-  // Ensure relative figures/... paths resolve to /figures/... served by FastAPI.
-  html = html.replace(/src="figures\//g, 'src="/figures/');
+  // Ensure relative figures/... paths resolve to the active project or legacy /figures/.
+  html = rewriteFigureUrls(html, figuresBase);
 
   placeholders.forEach((value, idx) => {
     html = html.replace(`@@MARKDIFF_PH_${idx}@@`, value);
@@ -129,7 +133,7 @@ function extractMathAndCode(rawText, stash) {
   return text;
 }
 
-function renderEditedSpansAsMarkdown(spans) {
+function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
   // Build Markdown with inline diff <span> tags and stashed math/code placeholders,
   // then run marked so headings, bold, lists, math, and code ALL stay rendered!
   const placeholders = [];
@@ -179,7 +183,7 @@ function renderEditedSpansAsMarkdown(spans) {
       ? window.marked.parse(md)
       : `<p>${escapeHtml(md)}</p>`;
 
-  html = html.replace(/src="figures\//g, 'src="/figures/');
+  html = rewriteFigureUrls(html, figuresBase);
 
   placeholders.forEach((value, idx) => {
     html = html.replace(`MARKDIFFPH${idx}ENDPH`, value);
@@ -192,7 +196,7 @@ function hasInlineEdits(blockDiff) {
   return blockDiff.status === "edit" && blockDiff.spans.some((s) => s.kind !== "legacy");
 }
 
-export function renderPreviewBlocks(container, blockDiffs) {
+export function renderPreviewBlocks(container, blockDiffs, figuresBase = "/figures/") {
   container.innerHTML = "";
   if (!blockDiffs || blockDiffs.length === 0) {
     container.innerHTML = `<div class="empty-state">No blocks in this draft yet. Add a block on the left to start writing.</div>`;
@@ -232,16 +236,16 @@ export function renderPreviewBlocks(container, blockDiffs) {
     body.className = "preview-content";
 
     if (block.status === "legacy") {
-      body.innerHTML = renderMathAndCodeInHtml(block.content);
+      body.innerHTML = renderMathAndCodeInHtml(block.content, figuresBase);
     } else if (block.status === "add") {
-      body.innerHTML = `<div class="diff-add-block">${renderMathAndCodeInHtml(block.content)}</div>`;
+      body.innerHTML = `<div class="diff-add-block">${renderMathAndCodeInHtml(block.content, figuresBase)}</div>`;
     } else if (block.status === "delete") {
-      body.innerHTML = `<div class="diff-delete-block">${renderMathAndCodeInHtml(block.content)}</div>`;
+      body.innerHTML = `<div class="diff-delete-block">${renderMathAndCodeInHtml(block.content, figuresBase)}</div>`;
     } else if (hasInlineEdits(block)) {
-      body.innerHTML = renderEditedSpansAsMarkdown(block.spans);
+      body.innerHTML = renderEditedSpansAsMarkdown(block.spans, figuresBase);
     } else {
       // Only the title changed; render body cleanly as legacy Markdown.
-      body.innerHTML = renderMathAndCodeInHtml(block.content);
+      body.innerHTML = renderMathAndCodeInHtml(block.content, figuresBase);
     }
 
     card.appendChild(body);

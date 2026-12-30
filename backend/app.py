@@ -26,17 +26,20 @@ from backend.models import (
     CommitInfo,
     CommitRequest,
     CreateDocumentRequest,
+    CreateProjectRequest,
     Document,
     DocumentDiffResponse,
     ExportLatexRequest,
     ExportLatexResponse,
     FigureUploadResponse,
     LatexPresetInfo,
+    ProjectInfo,
     RevertRequest,
     SaveDocumentRequest,
     SettingsResponse,
     TemplateUploadResponse,
 )
+from backend.projects import ProjectManager
 from backend.settings import SettingsStore
 from backend.storage import PaperStorage, normalize_md_filename
 
@@ -52,33 +55,46 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
 
     sample_blocks = [
         Block(
-            id="abs00001",
-            title="Abstract: Problem & Contribution",
+            id="tut00001",
+            title="Welcome: How MarkDiff Works",
             content=(
-                "# Adaptive Policy Optimization under Non-Stationary Rewards\n\n"
-                "We study sequential decision-making in environments where the reward "
-                "function drifts over time. Our estimator reduces regret from "
-                "$O(T^{3/4})$ to $O(\\sqrt{T \\log T})$ under mild smoothness bounds."
+                "# MarkDiff Quick-Start & Typing Guide\n\n"
+                "Welcome to **MarkDiff** — an offline drafting workspace for research "
+                "papers with visual diff tracking and local Git versioning.\n\n"
+                "- Each card on the left is a **titled block** representing one core idea.\n"
+                "- Use **+ Add Block**, **↑ / ↓** to reorder, and **×** to remove blocks.\n"
+                "- Your `.md` file stays completely clean; block titles live in "
+                "`.markdiff/<name>.json`."
             ),
         ),
         Block(
-            id="thm00002",
-            title="Objective Function Formulation",
+            id="tut00002",
+            title="Markdown Formatting Rules",
             content=(
-                "## Mathematical Formulation\n\n"
-                "At each step $t$, the agent maximizes the discounted return:\n\n"
+                "## Markdown Essentials\n\n"
+                "Use standard Markdown syntax for prose structure:\n\n"
+                "- **Bold** with `**text**`, *italic* with `*text*`, and "
+                "`inline code` with backticks.\n"
+                "- Headings use `#` (Section), `##` (Subsection), and `###` (Subsubsection).\n"
+                "- Numbered lists work naturally:\n\n"
+                "1. Draft ideas block by block.\n"
+                "2. Review color-coded diffs in the right panel.\n"
+                "3. Commit milestones before major rewrites.\n\n"
+                "> Tip: Blockquotes start with `>` and export cleanly to LaTeX."
+            ),
+        ),
+        Block(
+            id="tut00003",
+            title="LaTeX Math & Code Snippets",
+            content=(
+                "## Scientific Notation & Code\n\n"
+                "Wrap inline math in single dollars like "
+                "$O(\\sqrt{T \\log T})$, or display equations in double dollars:\n\n"
                 "$$\n"
                 "J(\\theta) = \\mathbb{E}_{\\tau \\sim \\pi_\\theta}"
                 "\\left[ \\sum_{t=0}^{H} \\gamma^t r_t(s_t, a_t) \\right]\n"
                 "$$\n\n"
-                "where $\\gamma \\in (0, 1)$ is the discount factor."
-            ),
-        ),
-        Block(
-            id="alg00003",
-            title="Update Step Reference Code",
-            content=(
-                "## Implementation Sketch\n\n"
+                "Fenced code blocks are syntax-highlighted and kept atomic during diffs:\n\n"
                 "```python\n"
                 "def policy_update(params, grad, lr=1e-3, clip=0.2):\n"
                 "    norm = (grad ** 2).sum() ** 0.5\n"
@@ -87,11 +103,54 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
                 "```"
             ),
         ),
+        Block(
+            id="tut00004",
+            title="4-Color Diff & Git Versioning",
+            content=(
+                "## Tracking Changes & Versions\n\n"
+                "Try editing a word in this block to see live change tracking against "
+                "your latest Git commit:\n\n"
+                "- **Legacy (black/light):** unchanged text.\n"
+                "- **Added (green):** newly inserted words or blocks.\n"
+                "- **Edited (blue):** replaced text (hover to inspect previous text).\n"
+                "- **Deleted (red):** removed text or deleted blocks.\n\n"
+                "Use **Commit** to save a version, **Diff vs** to pick any baseline "
+                "commit, and **Revert** to restore an older snapshot."
+            ),
+        ),
+        Block(
+            id="tut00005",
+            title="Figures, Venue Templates & Export",
+            content=(
+                "## Figures, Templates & Export\n\n"
+                "- **Figures:** Click **Fig** on any block header to import an image "
+                "into `figures/`. MarkDiff inserts `![Caption](figures/file.png)`.\n"
+                "- **Templates:** Click **Templates** in the menubar to drag-and-drop "
+                "official `.sty`, `.cls`, or `.bst` venue files into `templates/`.\n"
+                "- **LaTeX / PDF:** Choose a preset in **Settings** (`article`, "
+                "`NeurIPS`, `ICLR`, `ICML`, `IJCAI`, `AAAI`, `ECAI`, `AAMAS`, `ACM`, "
+                "`IEEE`), then export a `.tex` script (**LaTeX**) or compile a PDF "
+                "with local `pdflatex` (**PDF**)."
+            ),
+        ),
+        Block(
+            id="tut00006",
+            title="Draft Repos, Layout & Shortcuts",
+            content=(
+                "## Workspace & UI Tips\n\n"
+                "- **New** creates an isolated draft repository (`papers/<slug>/`) with "
+                "its own `.git/`, single `.md` file, `figures/`, and `templates/`.\n"
+                "- **Open** switches between draft repositories and legacy flat drafts.\n"
+                "- Toggle **View: R/L** (side-by-side vs stacked), **Sync: ON/OFF**, "
+                "**Dark / Light**, and per-panel **A- / A+** font controls.\n"
+                "- Press `Ctrl+S` anytime to save and refresh the diff immediately."
+            ),
+        ),
     ]
     filename = storage.save_document("sample_paper.md", sample_blocks)
     git.commit_paths(
         [filename, storage.relative_manifest_path(filename)],
-        "Initial sample draft",
+        "Add MarkDiff tutorial and typing guide",
     )
 
 
@@ -121,6 +180,7 @@ def create_app(
 
     storage = PaperStorage(ws)
     git = WorkspaceGit(ws)
+    projects = ProjectManager(ws)
     git.ensure_repo()
     if saved_settings.git_author_name or saved_settings.git_author_email:
         git.set_author(saved_settings.git_author_name, saved_settings.git_author_email)
@@ -196,6 +256,291 @@ def create_app(
     @app.get("/api/files", response_model=list[str])
     def list_files() -> list[str]:
         return storage.list_documents()
+
+    # ---- Project-per-folder draft repositories (Option A: 1 .md per repo) ----
+
+    def _resolve_project(
+        project_id: str,
+    ) -> tuple[Path, PaperStorage, WorkspaceGit, str]:
+        try:
+            return projects.resolve(project_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/projects", response_model=list[ProjectInfo])
+    def list_projects() -> list[ProjectInfo]:
+        return projects.list_projects()
+
+    @app.post("/api/projects", response_model=Document, status_code=201)
+    def create_project(payload: CreateProjectRequest) -> Document:
+        cur = _current_settings()
+        try:
+            slug, _, p_storage, p_git, md_name, blocks = projects.create_project(
+                payload.name,
+                title=payload.title,
+                initial_content=payload.initial_content,
+                git_author_name=cur.git_author_name,
+                git_author_email=cur.git_author_email,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+        paths = [md_name, p_storage.relative_manifest_path(md_name)]
+        return Document(
+            filename=md_name,
+            blocks=blocks,
+            dirty=p_git.is_file_dirty(paths),
+            head_commit=p_git.head_commit(),
+            project_id=slug,
+            branch=p_git.current_branch(),
+        )
+
+    @app.get("/api/projects/{project_id}", response_model=Document)
+    def get_project(project_id: str) -> Document:
+        _, p_storage, p_git, md_name = _resolve_project(project_id)
+        blocks = p_storage.load_document(md_name)
+        paths = [md_name, p_storage.relative_manifest_path(md_name)]
+        return Document(
+            filename=md_name,
+            blocks=blocks,
+            dirty=p_git.is_file_dirty(paths),
+            head_commit=p_git.head_commit(),
+            project_id=project_id,
+            branch=p_git.current_branch(),
+        )
+
+    @app.put("/api/projects/{project_id}", response_model=Document)
+    def save_project(project_id: str, payload: SaveDocumentRequest) -> Document:
+        _, p_storage, p_git, md_name = _resolve_project(project_id)
+        p_storage.save_document(md_name, payload.blocks)
+        paths = [md_name, p_storage.relative_manifest_path(md_name)]
+        return Document(
+            filename=md_name,
+            blocks=payload.blocks,
+            dirty=p_git.is_file_dirty(paths),
+            head_commit=p_git.head_commit(),
+            project_id=project_id,
+            branch=p_git.current_branch(),
+        )
+
+    @app.delete("/api/projects/{project_id}")
+    def delete_project(project_id: str) -> dict[str, str]:
+        try:
+            projects.delete_project(project_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"deleted": project_id}
+
+    @app.get("/api/projects/{project_id}/history", response_model=list[CommitInfo])
+    def get_project_history(project_id: str) -> list[CommitInfo]:
+        _, p_storage, p_git, md_name = _resolve_project(project_id)
+        return p_git.log(paths=[md_name, p_storage.relative_manifest_path(md_name)])
+
+    @app.post("/api/projects/{project_id}/commit", response_model=CommitInfo)
+    def commit_project(project_id: str, payload: CommitRequest) -> CommitInfo:
+        _, p_storage, p_git, md_name = _resolve_project(project_id)
+        if payload.blocks is not None:
+            p_storage.save_document(md_name, payload.blocks)
+        paths = [md_name, p_storage.relative_manifest_path(md_name)]
+        if p_storage.figures_dir.is_dir() and any(p_storage.figures_dir.iterdir()):
+            paths.append("figures")
+        if p_storage.templates_dir.is_dir() and any(p_storage.templates_dir.iterdir()):
+            paths.append("templates")
+        try:
+            return p_git.commit_paths(paths, payload.message)
+        except GitError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/projects/{project_id}/revert", response_model=Document)
+    def revert_project(project_id: str, payload: RevertRequest) -> Document:
+        _, p_storage, p_git, md_name = _resolve_project(project_id)
+        paths = [md_name, p_storage.relative_manifest_path(md_name)]
+        try:
+            p_git.revert_paths_to_commit(payload.commit_hash, paths)
+            blocks = p_storage.load_document(md_name)
+        except GitError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Document(
+            filename=md_name,
+            blocks=blocks,
+            dirty=p_git.is_file_dirty(paths),
+            head_commit=p_git.head_commit(),
+            project_id=project_id,
+            branch=p_git.current_branch(),
+        )
+
+    @app.get("/api/projects/{project_id}/diff", response_model=DocumentDiffResponse)
+    def get_project_diff(
+        project_id: str, baseline: str | None = Query(default=None)
+    ) -> DocumentDiffResponse:
+        _, p_storage, p_git, md_name = _resolve_project(project_id)
+        working_blocks = p_storage.load_document(md_name)
+        paths = [md_name, p_storage.relative_manifest_path(md_name)]
+        history = p_git.log(paths=paths)
+        chosen_commit: CommitInfo | None = None
+        if baseline:
+            for item in history:
+                if item.hash.startswith(baseline) or item.short_hash == baseline:
+                    chosen_commit = item
+                    break
+            target_ref = chosen_commit.hash if chosen_commit else baseline
+        elif history:
+            chosen_commit = history[0]
+            target_ref = chosen_commit.hash
+        else:
+            target_ref = None
+
+        baseline_blocks: list[Block] = []
+        if target_ref:
+            base_md = p_git.show_file(target_ref, md_name)
+            base_mf = p_git.show_file(
+                target_ref, p_storage.relative_manifest_path(md_name)
+            )
+            if base_md is not None:
+                baseline_blocks = p_storage.parse_markdown_with_manifest(
+                    base_md, base_mf
+                )
+
+        block_diffs, summary = diff_documents(baseline_blocks, working_blocks)
+        return DocumentDiffResponse(
+            filename=md_name,
+            baseline_commit=chosen_commit.short_hash if chosen_commit else target_ref,
+            baseline_message=chosen_commit.message if chosen_commit else None,
+            blocks=block_diffs,
+            summary=summary,
+        )
+
+    @app.post(
+        "/api/projects/{project_id}/figures",
+        response_model=FigureUploadResponse,
+        status_code=201,
+    )
+    async def upload_project_figure(
+        project_id: str, file: UploadFile = File(...)
+    ) -> FigureUploadResponse:
+        _, p_storage, _, _ = _resolve_project(project_id)
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="Uploaded figure is empty.")
+        try:
+            saved_name, rel_path = p_storage.save_figure(
+                file.filename or "fig.png", data
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        caption = Path(saved_name).stem.replace("_", " ").replace("-", " ").title()
+        return FigureUploadResponse(
+            filename=saved_name,
+            relative_path=rel_path,
+            markdown_snippet=f"![{caption}]({rel_path})",
+        )
+
+    @app.get("/api/projects/{project_id}/templates", response_model=list[str])
+    def list_project_templates(project_id: str) -> list[str]:
+        _, p_storage, _, _ = _resolve_project(project_id)
+        return p_storage.list_templates()
+
+    @app.post(
+        "/api/projects/{project_id}/templates",
+        response_model=TemplateUploadResponse,
+        status_code=201,
+    )
+    async def upload_project_template(
+        project_id: str, file: UploadFile = File(...)
+    ) -> TemplateUploadResponse:
+        _, p_storage, _, _ = _resolve_project(project_id)
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="Uploaded template is empty.")
+        try:
+            saved_name, rel_path = p_storage.save_template(file.filename or "", data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return TemplateUploadResponse(filename=saved_name, relative_path=rel_path)
+
+    @app.delete("/api/projects/{project_id}/templates/{filename}")
+    def delete_project_template(project_id: str, filename: str) -> dict[str, str]:
+        _, p_storage, _, _ = _resolve_project(project_id)
+        try:
+            p_storage.delete_template(filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"deleted": filename}
+
+    @app.post(
+        "/api/projects/{project_id}/export/latex",
+        response_model=ExportLatexResponse,
+    )
+    def export_project_latex(
+        project_id: str, payload: ExportLatexRequest
+    ) -> ExportLatexResponse:
+        project_dir, p_storage, _, md_name = _resolve_project(project_id)
+        blocks = (
+            payload.blocks
+            if payload.blocks is not None
+            else p_storage.load_document(md_name)
+        )
+        cur = _current_settings()
+        doc_title = payload.title or project_id.replace("_", " ").title()
+        doc_author = payload.author or cur.default_author or "Author"
+        tex_source = blocks_to_latex(
+            blocks,
+            title=doc_title,
+            author=doc_author,
+            preset=cur.latex_preset,
+            workspace_dir=project_dir,
+        )
+        return ExportLatexResponse(
+            filename=f"{Path(md_name).stem}.tex",
+            tex_source=tex_source,
+        )
+
+    @app.post("/api/projects/{project_id}/export/pdf")
+    def export_project_pdf(project_id: str, payload: ExportLatexRequest) -> Response:
+        project_dir, p_storage, _, md_name = _resolve_project(project_id)
+        blocks = (
+            payload.blocks
+            if payload.blocks is not None
+            else p_storage.load_document(md_name)
+        )
+        cur = _current_settings()
+        doc_title = payload.title or project_id.replace("_", " ").title()
+        doc_author = payload.author or cur.default_author or "Author"
+        tex_source = blocks_to_latex(
+            blocks,
+            title=doc_title,
+            author=doc_author,
+            preset=cur.latex_preset,
+            workspace_dir=project_dir,
+        )
+        try:
+            pdf_bytes = compile_latex_to_pdf(
+                tex_source, project_dir, pdflatex_override=cur.pdflatex_path
+            )
+        except LatexCompileError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        pdf_name = f"{Path(md_name).stem}.pdf"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{pdf_name}"'},
+        )
+
+    @app.get("/project-figures/{project_id}/{filename}")
+    def serve_project_figure(project_id: str, filename: str) -> FileResponse:
+        _, p_storage, _, _ = _resolve_project(project_id)
+        fig_path = (p_storage.figures_dir / Path(filename).name).resolve()
+        if fig_path.parent != p_storage.figures_dir or not fig_path.is_file():
+            raise HTTPException(status_code=404, detail="Figure not found.")
+        return FileResponse(fig_path)
 
     @app.post("/api/files", response_model=Document, status_code=201)
     def create_file(payload: CreateDocumentRequest) -> Document:

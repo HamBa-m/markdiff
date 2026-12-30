@@ -41,6 +41,24 @@ export async function listFiles() {
   return res.json();
 }
 
+export async function listProjects() {
+  const res = await request("/api/projects");
+  return res.json();
+}
+
+export async function createProject(name, title = "Abstract", initialContent = "") {
+  const res = await request("/api/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name,
+      title,
+      initial_content: initialContent,
+    }),
+  });
+  return res.json();
+}
+
 export async function createFile(filename, title = "Introduction", initialContent = "") {
   const res = await request("/api/files", {
     method: "POST",
@@ -54,13 +72,23 @@ export async function createFile(filename, title = "Introduction", initialConten
   return res.json();
 }
 
-export async function loadFile(filename) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}`);
+function docBase(filename, projectId = null) {
+  if (projectId) return `/api/projects/${encodeURIComponent(projectId)}`;
+  return `/api/files/${encodeURIComponent(filename)}`;
+}
+
+export async function loadFile(filename, projectId = null) {
+  const res = await request(docBase(filename, projectId));
   return res.json();
 }
 
-export async function saveFile(filename, blocks, newFilename = null) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}`, {
+export async function saveFile(filename, blocks, newFilename = null, projectId = null) {
+  if (projectId && newFilename) {
+    // Save As from a project creates a brand new isolated project repo.
+    const created = await createProject(newFilename, blocks[0]?.title || "Abstract", "");
+    return saveFile(created.filename, blocks, null, created.project_id);
+  }
+  const res = await request(docBase(filename, projectId), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ blocks, new_filename: newFilename }),
@@ -68,20 +96,20 @@ export async function saveFile(filename, blocks, newFilename = null) {
   return res.json();
 }
 
-export async function deleteFile(filename) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}`, {
+export async function deleteFile(filename, projectId = null) {
+  const res = await request(docBase(filename, projectId), {
     method: "DELETE",
   });
   return res.json();
 }
 
-export async function getHistory(filename) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}/history`);
+export async function getHistory(filename, projectId = null) {
+  const res = await request(`${docBase(filename, projectId)}/history`);
   return res.json();
 }
 
-export async function commitFile(filename, message, blocks) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}/commit`, {
+export async function commitFile(filename, message, blocks, projectId = null) {
+  const res = await request(`${docBase(filename, projectId)}/commit`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, blocks }),
@@ -89,8 +117,8 @@ export async function commitFile(filename, message, blocks) {
   return res.json();
 }
 
-export async function revertFile(filename, commitHash) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}/revert`, {
+export async function revertFile(filename, commitHash, projectId = null) {
+  const res = await request(`${docBase(filename, projectId)}/revert`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ commit_hash: commitHash }),
@@ -98,46 +126,58 @@ export async function revertFile(filename, commitHash) {
   return res.json();
 }
 
-export async function getDiff(filename, baseline = "") {
+export async function getDiff(filename, baseline = "", projectId = null) {
   const query = baseline ? `?baseline=${encodeURIComponent(baseline)}` : "";
-  const res = await request(`/api/files/${encodeURIComponent(filename)}/diff${query}`);
+  const res = await request(`${docBase(filename, projectId)}/diff${query}`);
   return res.json();
 }
 
-export async function uploadFigure(file) {
+export async function uploadFigure(file, projectId = null) {
+  const url = projectId
+    ? `/api/projects/${encodeURIComponent(projectId)}/figures`
+    : "/api/figures";
   const form = new FormData();
   form.append("file", file);
-  const res = await request("/api/figures", {
+  const res = await request(url, {
     method: "POST",
     body: form,
   });
   return res.json();
 }
 
-export async function listTemplates() {
-  const res = await request("/api/templates");
+export async function listTemplates(projectId = null) {
+  const url = projectId
+    ? `/api/projects/${encodeURIComponent(projectId)}/templates`
+    : "/api/templates";
+  const res = await request(url);
   return res.json();
 }
 
-export async function uploadTemplate(file) {
+export async function uploadTemplate(file, projectId = null) {
+  const url = projectId
+    ? `/api/projects/${encodeURIComponent(projectId)}/templates`
+    : "/api/templates";
   const form = new FormData();
   form.append("file", file);
-  const res = await request("/api/templates", {
+  const res = await request(url, {
     method: "POST",
     body: form,
   });
   return res.json();
 }
 
-export async function deleteTemplate(filename) {
-  const res = await request(`/api/templates/${encodeURIComponent(filename)}`, {
+export async function deleteTemplate(filename, projectId = null) {
+  const url = projectId
+    ? `/api/projects/${encodeURIComponent(projectId)}/templates/${encodeURIComponent(filename)}`
+    : `/api/templates/${encodeURIComponent(filename)}`;
+  const res = await request(url, {
     method: "DELETE",
   });
   return res.json();
 }
 
-export async function exportLatex(filename, blocks) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}/export/latex`, {
+export async function exportLatex(filename, blocks, projectId = null) {
+  const res = await request(`${docBase(filename, projectId)}/export/latex`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ blocks }),
@@ -145,8 +185,8 @@ export async function exportLatex(filename, blocks) {
   return res.json();
 }
 
-export async function exportPdf(filename, blocks) {
-  const res = await request(`/api/files/${encodeURIComponent(filename)}/export/pdf`, {
+export async function exportPdf(filename, blocks, projectId = null) {
+  const res = await request(`${docBase(filename, projectId)}/export/pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ blocks }),
