@@ -79,6 +79,13 @@ class WorkspaceGit:
         res = self._run(["rev-parse", "--short", "HEAD"], check=False)
         return res.stdout.strip() if res.returncode == 0 else None
 
+    def current_branch(self) -> str | None:
+        """Return the active branch name, or None if detached/uninitialized."""
+        if not self.is_initialized():
+            return None
+        res = self._run(["symbolic-ref", "--short", "HEAD"], check=False)
+        return res.stdout.strip() if res.returncode == 0 else None
+
     def commit_paths(self, paths: list[str], message: str) -> CommitInfo:
         """Stage specified workspace-relative paths and create a commit."""
         self.ensure_repo()
