@@ -12,6 +12,8 @@ const state = {
   theme: localStorage.getItem("markdiff_theme") || "light",
   editorFontSize: Number(localStorage.getItem("markdiff_editor_font_size")) || 13,
   previewFontSize: Number(localStorage.getItem("markdiff_preview_font_size")) || 15,
+  autosaveDelayMs: 350,
+  spellcheck: false,
   pendingFigureBlockId: null,
   saveTimer: null,
   toastTimer: null,
@@ -44,6 +46,7 @@ const els = {
   previewFontLabel: document.getElementById("preview-font-size-label"),
   btnPdf: document.getElementById("btn-export-pdf"),
   btnTex: document.getElementById("btn-export-tex"),
+  btnSettings: document.getElementById("btn-settings"),
   btnAddBlock: document.getElementById("btn-add-block"),
   figureInput: document.getElementById("figure-file-input"),
   modalBackdrop: document.getElementById("modal-backdrop"),
@@ -166,6 +169,7 @@ function renderEditor() {
 
     const textarea = document.createElement("textarea");
     textarea.className = "block-textarea";
+    textarea.spellcheck = state.spellcheck;
     textarea.value = block.content;
     textarea.placeholder = "Write Markdown, $LaTeX$ math, $$equations$$, or ```code```...";
     textarea.addEventListener("input", () => {
@@ -225,7 +229,7 @@ function applyPreviewFontSize(size) {
   localStorage.setItem("markdiff_preview_font_size", String(state.previewFontSize));
 }
 
-function scheduleSaveAndDiff(delayMs = 350) {
+function scheduleSaveAndDiff(delayMs = state.autosaveDelayMs) {
   setDirty(true);
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(() => {
@@ -534,6 +538,122 @@ els.btnPdf.addEventListener("click", async () => {
   }
 });
 
+els.btnSettings.addEventListener("click", async () => {
+  try {
+    const data = await api.getSettings();
+    const s = data.settings;
+    const form = document.createElement("div");
+    form.className = "form-field";
+    const pdflatexStatus = data.detected_pdflatex
+      ? `Detected: ${data.detected_pdflatex}`
+      : "Not found on PATH";
+
+    form.innerHTML = `
+      <label for="set-workspace">Workspace Folder</label>
+      <input id="set-workspace" type="text" value="" />
+      <p class="settings-hint">Active: <code></code> (changing takes effect after server restart)</p>
+
+      <label for="set-author">Default LaTeX / PDF Author</label>
+      <input id="set-author" type="text" value="" />
+
+      <div class="settings-row">
+        <div class="form-field">
+          <label for="set-git-name">Git Author Name</label>
+          <input id="set-git-name" type="text" placeholder="Leave blank for default" />
+        </div>
+        <div class="form-field">
+          <label for="set-git-email">Git Author Email</label>
+          <input id="set-git-email" type="email" placeholder="you@example.com" />
+        </div>
+      </div>
+
+      <label for="set-preset">LaTeX / PDF Output Preset</label>
+      <select id="set-preset"></select>
+      <p class="settings-hint">Drop official venue <code>.sty</code> / <code>.cls</code> / <code>.bst</code> files into <code>papers/templates/</code> to use them offline.</p>
+
+      <label for="set-pdflatex">pdflatex Path Override</label>
+      <input id="set-pdflatex" type="text" placeholder="Auto-detect from PATH" />
+      <p class="settings-hint" id="set-pdflatex-status"></p>
+
+      <label for="set-autosave">Auto-save Debounce (ms)</label>
+      <input id="set-autosave" type="number" min="100" max="5000" step="50" />
+
+      <label class="checkbox-field">
+        <input id="set-spellcheck" type="checkbox" />
+        <span>Enable browser spellcheck in editor blocks</span>
+      </label>
+    `;
+
+    form.querySelector("#set-workspace").value = s.workspace_dir || "";
+    form.querySelector("code").textContent = data.effective_workspace || "";
+    form.querySelector("#set-author").value = s.default_author || "Author";
+    form.querySelector("#set-git-name").value = s.git_author_name || "";
+    form.querySelector("#set-git-email").value = s.git_author_email || "";
+    form.querySelector("#set-pdflatex").value = s.pdflatex_path || "";
+    form.querySelector("#set-pdflatex-status").textContent = pdflatexStatus;
+    const presetSelect = form.querySelector("#set-preset");
+    for (const p of data.latex_presets || []) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = `${p.label} — ${p.description}`;
+      if (p.id === (s.latex_preset || "article")) opt.selected = true;
+      presetSelect.appendChild(opt);
+    }
+    form.querySelector("#set-autosave").value = String(s.autosave_delay_ms || 350);
+    form.querySelector("#set-spellcheck").checked = Boolean(s.spellcheck);
+
+    if (data.restart_required) {
+      const warn = document.createElement("div");
+      warn.className = "settings-warning";
+      warn.textContent = "Workspace path differs from the running server. Restart uvicorn to load the new folder.";
+      form.appendChild(warn);
+    }
+
+    const resetBtn = makeBtn("Reset UI Defaults", "mb-btn", () => {
+      localStorage.removeItem("markdiff_theme");
+      localStorage.removeItem("markdiff_editor_font_size");
+      localStorage.removeItem("markdiff_preview_font_size");
+      applyTheme("light");
+      applyEditorFontSize(13);
+      applyPreviewFontSize(15);
+      showToast("UI preferences reset to defaults");
+    });
+
+    const saveBtn = makeBtn("Save Settings", "mb-btn mb-primary", async () => {
+      try {
+        const payload = {
+          workspace_dir: form.querySelector("#set-workspace").value.trim(),
+          default_author: form.querySelector("#set-author").value.trim() || "Author",
+          git_author_name: form.querySelector("#set-git-name").value.trim(),
+          git_author_email: form.querySelector("#set-git-email").value.trim(),
+          pdflatex_path: form.querySelector("#set-pdflatex").value.trim(),
+          latex_preset: form.querySelector("#set-preset").value || "article",
+          autosave_delay_ms: Number(form.querySelector("#set-autosave").value) || 350,
+          spellcheck: form.querySelector("#set-spellcheck").checked,
+        };
+        const updated = await api.updateSettings(payload);
+        state.autosaveDelayMs = updated.settings.autosave_delay_ms;
+        state.spellcheck = updated.settings.spellcheck;
+        for (const ta of els.editorBody.querySelectorAll(".block-textarea")) {
+          ta.spellcheck = state.spellcheck;
+        }
+        closeModal();
+        showToast(
+          updated.restart_required
+            ? "Settings saved. Restart server to switch workspace."
+            : "Settings saved"
+        );
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    openModal("Settings", [form], [resetBtn, makeBtn("Cancel", "mb-btn", closeModal), saveBtn]);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
 els.btnAddBlock.addEventListener("click", () => {
   if (!state.filename) return;
   state.blocks.push({
@@ -589,6 +709,13 @@ async function init() {
   applyTheme(state.theme);
   applyEditorFontSize(state.editorFontSize);
   applyPreviewFontSize(state.previewFontSize);
+  try {
+    const cfg = await api.getSettings();
+    state.autosaveDelayMs = cfg.settings.autosave_delay_ms || 350;
+    state.spellcheck = Boolean(cfg.settings.spellcheck);
+  } catch (_) {
+    // Keep sensible defaults if settings endpoint is unavailable.
+  }
   try {
     const files = await api.listFiles();
     if (files.length) {

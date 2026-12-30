@@ -22,6 +22,20 @@ export async function getHealth() {
   return res.json();
 }
 
+export async function getSettings() {
+  const res = await request("/api/settings");
+  return res.json();
+}
+
+export async function updateSettings(settings) {
+  const res = await request("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+  return res.json();
+}
+
 export async function listFiles() {
   const res = await request("/api/files");
   return res.json();

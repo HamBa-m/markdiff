@@ -748,12 +748,45 @@ body {
 }
 
 .form-field input,
-.form-field textarea {
+.form-field textarea,
+.form-field select {
   font-family: var(--sans);
   font-size: 13px;
   padding: 7px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.settings-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.settings-warning {
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: var(--edit-block-bg);
+  color: var(--diff-edit);
+  border: 1px solid var(--diff-edit);
 }
 
 .list-item {
