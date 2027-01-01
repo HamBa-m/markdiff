@@ -116,7 +116,7 @@ function showError(errOrMessage, title = "Error") {
     typeof errOrMessage === "string"
       ? errOrMessage
       : errOrMessage?.message || String(errOrMessage);
-  const isDetailed = message.includes("\n") || message.length > 120;
+  const isDetailed = message.includes("\n") || message.length > 90;
   if (!isDetailed) {
     showToast(message, true);
     return;
