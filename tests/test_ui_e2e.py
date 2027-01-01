@@ -139,6 +139,18 @@ def test_ui_core_flows_logs_and_error_modal(tmp_path: Path) -> None:
             assert "e2e rejection" in page.inner_text("pre.error-detail-box")
             page.click("#modal-close")
 
+            # 9. Notification Center bell badge, history drawer & Errors filter
+            assert page.locator("#btn-notifications").is_visible()
+            page.click("#btn-notifications")
+            page.wait_for_selector("#notif-drawer:not(.hidden)")
+            drawer_text = page.inner_text("#notif-drawer")
+            assert "Created repo e2e_draft/" in drawer_text
+            page.locator("#notif-drawer").get_by_role("button", name="Errors").click()
+            assert "e2e rejection" in page.inner_text("#notif-drawer")
+            page.locator("#notif-drawer").get_by_role("button", name="Clear").click()
+            assert "No errors recorded." in page.inner_text("#notif-drawer")
+            page.click("#btn-notifications")
+
             browser.close()
     finally:
         server.should_exit = True
