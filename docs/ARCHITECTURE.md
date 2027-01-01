@@ -48,6 +48,7 @@ flowchart TB
 ## Module Map
 
 ### Backend (`backend/`)
+
 | Module | Responsibility |
 | --- | --- |
 | `app.py` | FastAPI app factory (`create_app`), request-logging & `Cache-Control: no-store` middleware, global `422`/`500` JSON exception handlers, chunked upload size enforcement (`25 MB` figures, `5 MB` templates), sample tutorial seeding, and static file mounting. |
@@ -61,6 +62,7 @@ flowchart TB
 | `logging_config.py` | Configures the `markdiff` logger with console + rotating file (`logs/markdiff.log`, 5 MB × 3 backups), runtime level updates, and safe tail reading. |
 
 ### Frontend (`frontend/`)
+
 | File | Responsibility |
 | --- | --- |
 | `index.html` | Sticky top menubar, diff legend/baseline strip, 2-panel workspace, and generic modal overlay. |

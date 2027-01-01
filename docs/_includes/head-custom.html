@@ -1,0 +1,21 @@
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: false, theme: "default" });
+  document.addEventListener("DOMContentLoaded", async () => {
+    const blocks = document.querySelectorAll("pre > code.language-mermaid");
+    for (const code of blocks) {
+      const container = document.createElement("div");
+      container.className = "mermaid";
+      container.textContent = code.textContent;
+      code.parentElement.replaceWith(container);
+    }
+    if (blocks.length > 0) {
+      await mermaid.run({ querySelector: ".mermaid" });
+    }
+  });
+</script>
+<style>
+  .markdown-body table { display: table; width: 100%; border-collapse: collapse; margin: 1em 0; }
+  .markdown-body th, .markdown-body td { border: 1px solid #d0d7de; padding: 6px 10px; }
+  .mermaid { text-align: center; margin: 1.25em 0; overflow-x: auto; }
+</style>
