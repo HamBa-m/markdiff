@@ -458,15 +458,29 @@ def compile_latex_to_pdf(
         t0 = time.perf_counter()
         last_stdout = ""
         for _ in range(2):
-            result = subprocess.run(
-                cmd,
-                cwd=str(tmp_path),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=60,
-            )
+            try:
+                result = subprocess.run(
+                    cmd,
+                    cwd=str(tmp_path),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=60,
+                )
+            except FileNotFoundError as exc:
+                logger.error("pdflatex executable disappeared: %s", pdflatex)
+                raise LatexCompileError(
+                    f"Could not execute pdflatex at '{pdflatex}'. "
+                    "Check your installation or Settings path override."
+                ) from exc
+            except subprocess.TimeoutExpired as exc:
+                logger.error("pdflatex timed out after 60s in %s", workspace_dir.name)
+                raise LatexCompileError(
+                    "pdflatex timed out after 60s. Check for infinite macros or "
+                    "missing packages waiting for interactive input."
+                ) from exc
+
             last_stdout = result.stdout
             if result.returncode != 0:
                 log_tail = "\n".join(last_stdout.splitlines()[-25:])

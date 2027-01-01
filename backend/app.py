@@ -9,7 +9,8 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.diff_engine import diff_documents
@@ -57,6 +58,34 @@ logger = logging.getLogger("markdiff.app")
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 DEFAULT_WORKSPACE = Path(os.environ.get("MARKDIFF_WORKSPACE", BASE_DIR / "papers"))
+MAX_FIGURE_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_TEMPLATE_BYTES = 5 * 1024 * 1024  # 5 MB
+UPLOAD_CHUNK_BYTES = 1024 * 1024  # 1 MB
+
+
+async def _read_upload_bounded(upload: UploadFile, max_bytes: int, label: str) -> bytes:
+    """Read an upload stream in chunks and reject oversized payloads with HTTP 413."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            limit_mb = max_bytes // (1024 * 1024)
+            logger.warning(
+                "rejected oversized %s upload '%s' (> %d MB)",
+                label,
+                upload.filename,
+                limit_mb,
+            )
+            raise HTTPException(
+                status_code=413,
+                detail=f"{label.capitalize()} exceeds the {limit_mb} MB size limit.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
@@ -172,6 +201,35 @@ def create_app(
 ) -> FastAPI:
     """Create and configure the MarkDiff FastAPI application."""
     app = FastAPI(title="MarkDiff", version="0.2.0")
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(request, exc: RequestValidationError):
+        parts = []
+        for err in exc.errors()[:5]:
+            loc = ".".join(str(x) for x in err.get("loc", []) if x != "body")
+            msg = err.get("msg", "Invalid value")
+            parts.append(f"{loc}: {msg}" if loc else msg)
+        detail = "Invalid request — " + "; ".join(parts)
+        logger.warning(
+            "validation error on %s %s: %s", request.method, request.url.path, detail
+        )
+        return JSONResponse(
+            status_code=422,
+            content={"detail": detail, "code": "validation_error"},
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request, exc: Exception):
+        logger.exception(
+            "unhandled server exception on %s %s", request.method, request.url.path
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": "Internal server error. Check Application Logs for details.",
+                "code": "internal_error",
+            },
+        )
 
     settings_store = SettingsStore(settings_path)
     env_workspace = os.environ.get("MARKDIFF_WORKSPACE")
@@ -488,7 +546,7 @@ def create_app(
         project_id: str, file: UploadFile = File(...)
     ) -> FigureUploadResponse:
         _, p_storage, _, _ = _resolve_project(project_id)
-        data = await file.read()
+        data = await _read_upload_bounded(file, MAX_FIGURE_BYTES, "figure")
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded figure is empty.")
         try:
@@ -518,7 +576,7 @@ def create_app(
         project_id: str, file: UploadFile = File(...)
     ) -> TemplateUploadResponse:
         _, p_storage, _, _ = _resolve_project(project_id)
-        data = await file.read()
+        data = await _read_upload_bounded(file, MAX_TEMPLATE_BYTES, "template")
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded template is empty.")
         try:
@@ -794,7 +852,7 @@ def create_app(
 
     @app.post("/api/figures", response_model=FigureUploadResponse, status_code=201)
     async def upload_figure(file: UploadFile = File(...)) -> FigureUploadResponse:
-        data = await file.read()
+        data = await _read_upload_bounded(file, MAX_FIGURE_BYTES, "figure")
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded figure is empty.")
         try:
@@ -814,7 +872,7 @@ def create_app(
 
     @app.post("/api/templates", response_model=TemplateUploadResponse, status_code=201)
     async def upload_template(file: UploadFile = File(...)) -> TemplateUploadResponse:
-        data = await file.read()
+        data = await _read_upload_bounded(file, MAX_TEMPLATE_BYTES, "template")
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded template is empty.")
         try:
