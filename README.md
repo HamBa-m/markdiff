@@ -1,6 +1,8 @@
 # MarkDiff
 
 [![CI](https://github.com/HamBa-m/markdiff/actions/workflows/ci.yml/badge.svg)](https://github.com/HamBa-m/markdiff/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/HamBa-m/markdiff?color=blue)](https://github.com/HamBa-m/markdiff/releases/latest)
+[![Docs](https://img.shields.io/badge/docs-hambam.top%2Fmarkdiff-2563eb.svg)](https://hambam.top/markdiff/)
 [![License: MIT-NC](https://img.shields.io/badge/License-MIT--NC-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
@@ -72,6 +74,21 @@ python -m venv .venv
 
 > Install [MiKTeX](https://miktex.org/) or TeX Live if you want local `pdflatex` PDF export.
 
+### macOS
+
+```bash
+brew install python git
+# Optional, for local pdflatex PDF export:
+brew install --cask mactex-no-gui
+
+git clone https://github.com/HamBa-m/markdiff.git
+cd markdiff
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn backend.app:app --reload --port 8000
+```
+
 ## Built-in Tutorial Draft
 
 On first launch, MarkDiff automatically creates `papers/sample_paper.md` — a 6-block interactive tutorial covering titled blocks, Markdown typing rules, LaTeX math and code snippets, 4-color diff tracking, Git commits/reverts, figure imports, venue templates, and export shortcuts. Edit any word inside it to test live diff tracking right away.
@@ -133,8 +150,16 @@ pip install playwright
 pytest tests/test_ui_e2e.py -v
 ```
 
+## Known Limitations
+
+- **Single-user, local-first:** No authentication, multi-user editing, or real-time collaboration.
+- **LaTeX tables:** Markdown tables render in **Live Output**, but `latex_export.py` does not yet convert them to `\begin{tabular}`.
+- **Clean PDF export only:** Visual 4-color diff tracking lives in the web UI; exported `.tex`/PDF contains the clean draft.
+- **Git remotes via CLI:** Local `Commit` and `Revert` are built in; `push`, `pull`, and branch switching are done via `git` inside each `papers/<slug>/` folder.
+
 ## Documentation
 
+- **Live Docs Site:** [hambam.top/markdiff](https://hambam.top/markdiff/)
 - [Documentation Home](docs/index.md)
 - [User Guide](docs/USER_GUIDE.md)
 - [Architecture](docs/ARCHITECTURE.md)
