@@ -2,6 +2,7 @@ import * as api from "./api.js?v=2";
 import { renderPreviewBlocks } from "./diff_render.js?v=2";
 import { createScrollSync } from "./scroll_sync.js?v=2";
 import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
+import { createNotificationCenter } from "./notifications.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -35,7 +36,10 @@ const els = {
   baselineBadge: document.getElementById("baseline-badge"),
   wordCount: document.getElementById("word-count"),
   diffSummary: document.getElementById("diff-summary"),
-  toast: document.getElementById("status-toast"),
+  btnNotifications: document.getElementById("btn-notifications"),
+  notifBadge: document.getElementById("notif-badge"),
+  notifDrawer: document.getElementById("notif-drawer"),
+  toastContainer: document.getElementById("toast-container"),
   btnNew: document.getElementById("btn-new"),
   btnOpen: document.getElementById("btn-open"),
   btnSaveAs: document.getElementById("btn-save-as"),
@@ -75,13 +79,30 @@ els.editorBody.addEventListener("focusin", (e) => {
   }
 });
 
+const notifications = createNotificationCenter({
+  bellBtn: els.btnNotifications,
+  badgeEl: els.notifBadge,
+  drawerEl: els.notifDrawer,
+  toastContainerEl: els.toastContainer,
+  onShowDetails: (detail, title) => openErrorModal(detail, title),
+});
+
 function showToast(message, isError = false) {
-  clearTimeout(state.toastTimer);
-  els.toast.textContent = message;
-  els.toast.style.color = isError ? "#b91c1c" : "#1d4ed8";
-  state.toastTimer = setTimeout(() => {
-    els.toast.textContent = "";
-  }, isError ? 6500 : 4000);
+  notifications.push(isError ? "error" : "success", message);
+}
+
+function openErrorModal(message, title = "Error") {
+  const box = document.createElement("pre");
+  box.className = "error-detail-box";
+  box.textContent = message;
+  const copyBtn = makeBtn("Copy Error", "mb-btn", async () => {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(message);
+      notifications.push("success", "Error copied to clipboard");
+    }
+  });
+  const logsBtn = makeBtn("View Logs", "mb-btn", openLogsModal);
+  openModal(title, [box], [copyBtn, logsBtn, makeBtn("Close", "mb-btn mb-primary", closeModal)]);
 }
 
 async function openLogsModal() {
@@ -108,7 +129,7 @@ async function openLogsModal() {
       [refreshBtn, makeBtn("Close", "mb-btn", closeModal)]
     );
   } catch (err) {
-    showToast(err.message || String(err), true);
+    notifications.push("error", err.message || String(err));
   }
 }
 
@@ -118,21 +139,14 @@ function showError(errOrMessage, title = "Error") {
       ? errOrMessage
       : errOrMessage?.message || String(errOrMessage);
   const isDetailed = message.includes("\n") || message.length > 90;
-  if (!isDetailed) {
-    showToast(message, true);
-    return;
-  }
-  const box = document.createElement("pre");
-  box.className = "error-detail-box";
-  box.textContent = message;
-  const copyBtn = makeBtn("Copy Error", "mb-btn", async () => {
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(message);
-      showToast("Error copied to clipboard");
-    }
+  notifications.push("error", message, {
+    detail: isDetailed ? message : null,
+    title,
+    toast: !isDetailed,
   });
-  const logsBtn = makeBtn("View Logs", "mb-btn", openLogsModal);
-  openModal(title, [box], [copyBtn, logsBtn, makeBtn("Close", "mb-btn mb-primary", closeModal)]);
+  if (isDetailed) {
+    openErrorModal(message, title);
+  }
 }
 
 function newBlockId() {

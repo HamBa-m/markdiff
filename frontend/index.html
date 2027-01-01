@@ -45,6 +45,9 @@
       <div class="btn-group">
         <button id="btn-latex-help" class="mb-btn" title="LaTeX math symbols cheat-sheet">&sum; Help</button>
         <button id="btn-settings" class="mb-btn" title="Open workspace & editor settings">Settings</button>
+        <button id="btn-notifications" class="mb-btn notif-bell-btn" title="Notification center" aria-label="Notifications">
+          &#128276;<span id="notif-badge" class="notif-badge hidden">0</span>
+        </button>
       </div>
     </nav>
   </header>
@@ -63,7 +66,6 @@
       </select>
       <span id="word-count" class="diff-summary" title="Total prose word count across all blocks">0 words</span>
       <span id="diff-summary" class="diff-summary"></span>
-      <span id="status-toast" class="status-toast"></span>
     </div>
   </div>
 
@@ -101,6 +103,10 @@
       <div class="panel-body" id="preview-body"></div>
     </section>
   </main>
+
+  <!-- Notification Center Popover & Toast Stack -->
+  <aside id="notif-drawer" class="notif-drawer hidden" aria-label="Notification history"></aside>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- Generic Modal Overlay -->
   <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">
