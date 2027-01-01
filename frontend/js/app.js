@@ -9,6 +9,7 @@ import {
   splitBlockAtCursor,
   makeSlicedTitle,
 } from "./block_slice.js?v=1";
+import { createHistoryStack } from "./undo_redo.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -68,6 +69,8 @@ const els = {
   btnTemplates: document.getElementById("btn-templates"),
   btnLatexHelp: document.getElementById("btn-latex-help"),
   btnSettings: document.getElementById("btn-settings"),
+  btnUndo: document.getElementById("btn-undo"),
+  btnRedo: document.getElementById("btn-redo"),
   btnAddBlock: document.getElementById("btn-add-block"),
   figureInput: document.getElementById("figure-file-input"),
   modalBackdrop: document.getElementById("modal-backdrop"),
@@ -80,6 +83,87 @@ const els = {
 const scrollSync = createScrollSync(els.editorBody, els.previewBody);
 attachLatexAutocomplete(els.editorBody);
 attachCitationAutocomplete(els.editorBody, () => state.bibEntries);
+
+const editHistory = createHistoryStack({ maxDepth: 50 });
+let historyTimer = null;
+
+function captureSnapshot() {
+  return {
+    blocks: state.blocks,
+    metadata: state.metadata,
+    referencesBib: state.referencesBib,
+  };
+}
+
+function updateUndoRedoButtons() {
+  if (!els.btnUndo || !els.btnRedo) return;
+  els.btnUndo.disabled = !editHistory.canUndo();
+  els.btnRedo.disabled = !editHistory.canRedo();
+  const undoLabel = editHistory.peekUndoLabel();
+  const redoLabel = editHistory.peekRedoLabel();
+  els.btnUndo.title = undoLabel ? `Undo: ${undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)";
+  els.btnRedo.title = redoLabel ? `Redo: ${redoLabel} (Ctrl+Y)` : "Redo (Ctrl+Y)";
+}
+
+function commitHistory(label = "Edit") {
+  clearTimeout(historyTimer);
+  historyTimer = null;
+  editHistory.push(captureSnapshot(), label);
+  updateUndoRedoButtons();
+}
+
+function scheduleHistory(label = "Edit", delayMs = 400) {
+  clearTimeout(historyTimer);
+  historyTimer = setTimeout(() => {
+    historyTimer = null;
+    editHistory.push(captureSnapshot(), label);
+    updateUndoRedoButtons();
+  }, delayMs);
+}
+
+function applySnapshot(snapshot) {
+  state.blocks = snapshot.blocks;
+  state.metadata = {
+    title: snapshot.metadata?.title || "",
+    author: snapshot.metadata?.author || "",
+    email: snapshot.metadata?.email || "",
+    date: snapshot.metadata?.date || "",
+  };
+  state.referencesBib = snapshot.referencesBib || "";
+  state.bibEntries = parseBibtexClient(state.referencesBib);
+  renderEditor();
+  updateTotalWordCount();
+  scheduleSaveAndDiff(0);
+}
+
+function performUndo() {
+  // Flush any pending typed edit so the first Ctrl+Z undoes it cleanly.
+  if (historyTimer) {
+    clearTimeout(historyTimer);
+    historyTimer = null;
+    editHistory.push(captureSnapshot(), "Edit");
+  }
+  const result = editHistory.undo();
+  if (!result) return;
+  applySnapshot(result.snapshot);
+  updateUndoRedoButtons();
+  showToast(`Undid: ${result.label}`);
+}
+
+function performRedo() {
+  if (historyTimer) {
+    clearTimeout(historyTimer);
+    historyTimer = null;
+  }
+  const result = editHistory.redo();
+  if (!result) return;
+  applySnapshot(result.snapshot);
+  updateUndoRedoButtons();
+  showToast(`Redid: ${result.label}`);
+}
+
+if (els.btnUndo) els.btnUndo.addEventListener("click", performUndo);
+if (els.btnRedo) els.btnRedo.addEventListener("click", performRedo);
 
 let lastFocusedTextarea = null;
 els.editorBody.addEventListener("focusin", (e) => {
@@ -270,6 +354,7 @@ function renderEditor() {
       email: emailIn.value,
       date: dateIn.value,
     };
+    scheduleHistory("Edit metadata");
     scheduleSaveAndDiff();
   };
   titleIn.addEventListener("input", onMetaInput);
@@ -299,6 +384,7 @@ function renderEditor() {
     titleInput.placeholder = "Block core idea...";
     titleInput.addEventListener("input", () => {
       block.title = titleInput.value;
+      scheduleHistory("Edit block title");
       scheduleSaveAndDiff();
     });
 
@@ -336,6 +422,7 @@ function renderEditor() {
       state.blocks.splice(idx + 1, 0, newBlock);
       renderEditor();
       updateTotalWordCount();
+      commitHistory("Split block");
       scheduleSaveAndDiff(0);
       showToast("Split into 2 blocks");
       const nextCard = els.editorBody.querySelector(
@@ -365,6 +452,7 @@ function renderEditor() {
       state.blocks.splice(idx, 1, ...newBlocks);
       renderEditor();
       updateTotalWordCount();
+      commitHistory(`Slice into ${chunks.length}`);
       scheduleSaveAndDiff(0);
       showToast(`Sliced into ${chunks.length} blocks`);
     });
@@ -381,6 +469,7 @@ function renderEditor() {
       state.blocks.splice(idx, 1);
       renderEditor();
       updateTotalWordCount();
+      commitHistory("Merge blocks");
       scheduleSaveAndDiff(0);
       showToast("Merged with previous block");
     });
@@ -392,6 +481,7 @@ function renderEditor() {
       const [moved] = state.blocks.splice(idx, 1);
       state.blocks.splice(idx - 1, 0, moved);
       renderEditor();
+      commitHistory("Move block up");
       scheduleSaveAndDiff(0);
     });
     upBtn.title = "Move block up";
@@ -401,6 +491,7 @@ function renderEditor() {
       const [moved] = state.blocks.splice(idx, 1);
       state.blocks.splice(idx + 1, 0, moved);
       renderEditor();
+      commitHistory("Move block down");
       scheduleSaveAndDiff(0);
     });
     downBtn.title = "Move block down";
@@ -408,6 +499,7 @@ function renderEditor() {
     const delBtn = makeBtn("×", "icon-btn danger", () => {
       state.blocks.splice(idx, 1);
       renderEditor();
+      commitHistory("Delete block");
       scheduleSaveAndDiff(0);
     });
     delBtn.title = "Delete block";
@@ -435,6 +527,7 @@ function renderEditor() {
       sliceBtn.disabled = splitBlockIntoParagraphs(block.content).length < 2;
       updateTotalWordCount();
       autoSize(textarea);
+      scheduleHistory("Edit text");
       scheduleSaveAndDiff();
     });
     textarea.addEventListener("keydown", (e) => {
@@ -479,6 +572,7 @@ function renderEditor() {
     state.bibEntries = parseBibtexClient(state.referencesBib);
     refCountBadge.textContent = `${state.bibEntries.length} ${state.bibEntries.length === 1 ? "ref" : "refs"}`;
     autoSize(refTextarea);
+    scheduleHistory("Edit references");
     scheduleSaveAndDiff();
   });
 
@@ -636,6 +730,10 @@ async function openDocument(filename, projectId = null) {
   state.bibEntries = parseBibtexClient(state.referencesBib);
   state.blocks = doc.blocks;
   state.baseline = "";
+  clearTimeout(historyTimer);
+  historyTimer = null;
+  editHistory.reset(captureSnapshot(), "Initial");
+  updateUndoRedoButtons();
   setDirty(doc.dirty);
   updateActiveBadge();
   renderEditor();
@@ -1211,6 +1309,7 @@ els.btnAddBlock.addEventListener("click", () => {
     content: "",
   });
   renderEditor();
+  commitHistory("Add block");
   scheduleSaveAndDiff(0);
 });
 
@@ -1230,6 +1329,7 @@ els.figureInput.addEventListener("change", async () => {
         ? `${block.content}\n\n${res.markdown_snippet}`
         : res.markdown_snippet;
       renderEditor();
+      commitHistory("Insert figure");
       scheduleSaveAndDiff(0);
       showToast(`Imported ${res.relative_path}`);
     }
@@ -1245,14 +1345,30 @@ els.modalBackdrop.addEventListener("click", (e) => {
   if (e.target === els.modalBackdrop) closeModal();
 });
 
-// Keyboard shortcut: Ctrl+S saves immediately.
+// Keyboard shortcuts: Ctrl+S saves immediately; Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo.
 window.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const key = e.key.toLowerCase();
+  if (key === "s") {
     e.preventDefault();
     clearTimeout(state.saveTimer);
     persistAndRefreshDiff().then(() => {
       if (!state.saveFailed) showToast("Saved draft");
     });
+    return;
+  }
+  if (key === "z" && !e.shiftKey) {
+    if (editHistory.canUndo() || historyTimer) {
+      e.preventDefault();
+      performUndo();
+    }
+    return;
+  }
+  if (key === "y" || (key === "z" && e.shiftKey)) {
+    if (editHistory.canRedo()) {
+      e.preventDefault();
+      performRedo();
+    }
   }
 });
 
