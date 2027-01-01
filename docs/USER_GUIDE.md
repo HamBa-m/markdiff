@@ -60,6 +60,7 @@ Changes are compared against the selected baseline commit (**Diff vs**, defaults
 
 ## 7. View Controls, Settings & Troubleshooting
 
-- **Layout & Reading:** Toggle **View: R/L ↔ U/D**, **Sync: ON/OFF**, **Dark / Light**, and independent **A− / A+** font controls per panel (persisted in `localStorage`).
+- **Layout & Reading:** Toggle **View: R/L ↔ U/D**, **Sync: ON/OFF**, **Dark / Light**, and independent **A− / A+** font controls per panel (persisted in `localStorage`). Live per-block (`42w`) and total draft prose word counts appear in each block header and the status strip (excluding fenced code blocks and image URLs).
+- **Notification Center:** Click the menubar **Bell** icon to inspect timestamped `success`, `info`, `warning`, and `error` events (**All** / **Errors** / **Clear**). Bottom-right toast cards auto-dismiss for normal updates while errors stay sticky until dismissed or opened.
 - **Settings:** Configure workspace folder path, default LaTeX author, Git author name/email, venue preset, `pdflatex` path override, log level (`DEBUG`/`INFO`/`WARNING`/`ERROR`), auto-save delay, and spellcheck toggle.
 - **Errors & Logs:** Long or fatal errors (such as `pdflatex` compile failures) open a persistent **Error Details** modal with **Copy Error** and **View Logs** buttons. Logs are saved to `logs/markdiff.log` (5 MB × 3 rotating backups).

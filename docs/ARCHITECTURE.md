@@ -72,6 +72,7 @@ flowchart TB
 | `js/diff_render.js` | Renders Markdown (`marked`), math (`KaTeX`), and code (`highlight.js`) while preserving diff highlight spans — extracting math/code from all prose span kinds (`legacy`, `add`, `delete`, `edit`) before calling `marked`. |
 | `js/scroll_sync.js` | Block-anchor proportional scroll synchronization using `getBoundingClientRect()` relative to each scroll container with feedback-loop locking and top/bottom edge snapping. |
 | `js/latex_helper.js` | Offline LaTeX autocomplete (`\` strictly inside `$...$` / `$$...$$` with live KaTeX previews) and searchable `∑ Help` cheat-sheet modal. |
+| `js/notifications.js` | Notification Center: menubar Bell icon + unread badge, popover history drawer (**All** / **Errors** / **Clear**), and bottom-right corner toast stack. |
 | `vendor/` | Locally bundled offline assets (KaTeX + fonts, Marked, Highlight.js). Zero CDN requests. |
 
 ## Sidecar Manifest Format

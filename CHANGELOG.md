@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
+### Added
+- **Notification Center** (PR #21 — `feat/notification-center`): added `frontend/js/notifications.js` with a menubar **Bell** icon + unread count badge, popover history drawer (**All** / **Errors** / **Clear**, timestamps, severity dots, **Details** button for long errors), and bottom-right corner toast stack (auto-dismissing `success`/`info`/`warning`; sticky `error`). Skips noisy layout/sync/theme toggles.
+- **Live word count** (PR #20 — `feat/word-count`): added per-block badges (`42w`) in each block header and total draft count (`418 words`) in the status strip, stripping fenced code blocks and image markdown URLs.
+- **Documentation site & GitHub Pages** (PR #17, #18, #19 — `docs/project-docs`, `fix/gh-pages-rendering`, `docs/docsify-theme`): added `docs/index.md`, `docs/USER_GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, and `docs/CONTRIBUTING.md`, upgraded to a zero-build **Docsify** SPA (`docs/.nojekyll`, `docs/index.html`, `docs/_sidebar.md`) with left sidebar, instant search, dark/light toggle, copy-code buttons, Prism syntax highlighting, and theme-aware Mermaid diagrams.
+
+### Fixed
+- **Notification drawer outside-click bug** (PR #21 — `feat/notification-center`): stopped click propagation inside `#notif-drawer` so clicking **Errors** / **All** / **Clear** no longer closes the drawer (caught by Playwright E2E).
+
 ## [0.3.0] - 2027-01-01
 
 ### Added
