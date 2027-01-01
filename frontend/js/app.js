@@ -10,6 +10,8 @@ const state = {
   metadata: { title: "", author: "", email: "", date: "" },
   blocks: [],
   dirty: false,
+  savePending: false,
+  saveFailed: false,
   history: [],
   baseline: "",
   layout: "horizontal", // "horizontal" (R/L) | "vertical" (U/D)
@@ -78,7 +80,58 @@ function showToast(message, isError = false) {
   els.toast.style.color = isError ? "#b91c1c" : "#1d4ed8";
   state.toastTimer = setTimeout(() => {
     els.toast.textContent = "";
-  }, 4000);
+  }, isError ? 6500 : 4000);
+}
+
+async function openLogsModal() {
+  try {
+    const logData = await api.getLogs(200);
+    const info = document.createElement("p");
+    info.className = "settings-hint";
+    info.textContent = `${logData.log_file} (level: ${logData.level}, last ${logData.lines.length} lines)`;
+    const pre = document.createElement("pre");
+    pre.className = "log-viewer";
+    pre.textContent = logData.lines.length
+      ? logData.lines.join("\n")
+      : "No log entries yet.";
+    const refreshBtn = makeBtn("Refresh", "small-btn", async () => {
+      const fresh = await api.getLogs(200);
+      info.textContent = `${fresh.log_file} (level: ${fresh.level}, last ${fresh.lines.length} lines)`;
+      pre.textContent = fresh.lines.length
+        ? fresh.lines.join("\n")
+        : "No log entries yet.";
+    });
+    openModal(
+      "Application Logs",
+      [info, pre],
+      [refreshBtn, makeBtn("Close", "mb-btn", closeModal)]
+    );
+  } catch (err) {
+    showToast(err.message || String(err), true);
+  }
+}
+
+function showError(errOrMessage, title = "Error") {
+  const message =
+    typeof errOrMessage === "string"
+      ? errOrMessage
+      : errOrMessage?.message || String(errOrMessage);
+  const isDetailed = message.includes("\n") || message.length > 120;
+  if (!isDetailed) {
+    showToast(message, true);
+    return;
+  }
+  const box = document.createElement("pre");
+  box.className = "error-detail-box";
+  box.textContent = message;
+  const copyBtn = makeBtn("Copy Error", "mb-btn", async () => {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(message);
+      showToast("Error copied to clipboard");
+    }
+  });
+  const logsBtn = makeBtn("View Logs", "mb-btn", openLogsModal);
+  openModal(title, [box], [copyBtn, logsBtn, makeBtn("Close", "mb-btn mb-primary", closeModal)]);
 }
 
 function newBlockId() {
@@ -307,6 +360,7 @@ function applyPreviewFontSize(size) {
 
 function scheduleSaveAndDiff(delayMs = state.autosaveDelayMs) {
   setDirty(true);
+  state.savePending = true;
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(() => {
     persistAndRefreshDiff();
@@ -323,10 +377,14 @@ async function persistAndRefreshDiff() {
       state.projectId,
       state.metadata
     );
+    state.savePending = false;
+    state.saveFailed = false;
     setDirty(saved.dirty);
     await refreshDiff();
   } catch (err) {
-    showToast(err.message, true);
+    state.savePending = false;
+    state.saveFailed = true;
+    showError(err, "Auto-Save Failed");
   }
 }
 
@@ -713,7 +771,7 @@ els.btnPdf.addEventListener("click", async () => {
     downloadBlob(blob, pdfName);
     showToast(`Exported ${pdfName}`);
   } catch (err) {
-    showToast(err.message, true);
+    showError(err, "PDF Export Failed");
   }
 });
 
@@ -906,33 +964,7 @@ els.btnSettings.addEventListener("click", async () => {
       form.appendChild(warn);
     }
 
-    const logsBtn = makeBtn("View Logs", "mb-btn", async () => {
-      try {
-        const logData = await api.getLogs(200);
-        const info = document.createElement("p");
-        info.className = "settings-hint";
-        info.textContent = `${logData.log_file} (level: ${logData.level}, last ${logData.lines.length} lines)`;
-        const pre = document.createElement("pre");
-        pre.className = "log-viewer";
-        pre.textContent = logData.lines.length
-          ? logData.lines.join("\n")
-          : "No log entries yet.";
-        const refreshBtn = makeBtn("Refresh", "small-btn", async () => {
-          const fresh = await api.getLogs(200);
-          info.textContent = `${fresh.log_file} (level: ${fresh.level}, last ${fresh.lines.length} lines)`;
-          pre.textContent = fresh.lines.length
-            ? fresh.lines.join("\n")
-            : "No log entries yet.";
-        });
-        openModal(
-          "Application Logs",
-          [info, pre],
-          [refreshBtn, makeBtn("Close", "mb-btn", closeModal)]
-        );
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
+    const logsBtn = makeBtn("View Logs", "mb-btn", openLogsModal);
 
     const resetBtn = makeBtn("Reset UI Defaults", "mb-btn", () => {
       localStorage.removeItem("markdiff_theme");
@@ -1031,8 +1063,26 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     clearTimeout(state.saveTimer);
-    persistAndRefreshDiff().then(() => showToast("Saved draft"));
+    persistAndRefreshDiff().then(() => {
+      if (!state.saveFailed) showToast("Saved draft");
+    });
   }
+});
+
+// Guard against closing the tab while edits are unsaved or failed to save.
+window.addEventListener("beforeunload", (e) => {
+  if (state.savePending || state.saveFailed) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+// Global error handlers so unexpected client errors are never silently swallowed.
+window.addEventListener("error", (e) => {
+  if (e.message) showError(e.message, "Unexpected Client Error");
+});
+window.addEventListener("unhandledrejection", (e) => {
+  showError(e.reason || "Unhandled promise rejection", "Unexpected Client Error");
 });
 
 async function init() {

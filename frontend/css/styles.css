@@ -1068,6 +1068,22 @@ body {
   margin: 0;
 }
 
+.error-detail-box {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  background: var(--del-block-bg);
+  color: var(--diff-del);
+  border: 1px solid var(--diff-del);
+  border-radius: 5px;
+  padding: 10px;
+  max-height: 45vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+}
+
 .list-item {
   display: flex;
   align-items: center;

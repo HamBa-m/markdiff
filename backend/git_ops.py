@@ -28,16 +28,32 @@ class WorkspaceGit:
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
 
     def _run(
-        self, args: list[str], *, check: bool = True
+        self, args: list[str], *, check: bool = True, timeout: int = 30
     ) -> subprocess.CompletedProcess[str]:
-        result = subprocess.run(
-            ["git", *args],
-            cwd=str(self.workspace_dir),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        try:
+            result = subprocess.run(
+                ["git", *args],
+                cwd=str(self.workspace_dir),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+            )
+        except FileNotFoundError as exc:
+            logger.error("git executable not found on PATH while running %s", args)
+            raise GitError(
+                "Git executable was not found on PATH. Install Git to use versioning."
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            logger.error(
+                "git %s timed out after %ss in %s",
+                " ".join(args),
+                timeout,
+                self.workspace_dir.name,
+            )
+            raise GitError(f"git {' '.join(args)} timed out after {timeout}s.") from exc
+
         if check and result.returncode != 0:
             stderr = result.stderr.strip() or result.stdout.strip()
             logger.error(
