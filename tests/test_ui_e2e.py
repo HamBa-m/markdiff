@@ -128,6 +128,26 @@ def test_ui_core_flows_logs_and_error_modal(tmp_path: Path) -> None:
             assert "(Lin, 2020)" in page.inner_text(".preview-content")
             assert "MARL Robustness" in page.inner_text(".references-card")
 
+            # 7b. Slice -> Merge↑ -> Split on first block (verifies no ReferenceError)
+            page.locator(".block-textarea").first.fill(
+                r"See @lin2020 and $\undefinedcmd$" + "\n\nSecond paragraph."
+            )
+            page.locator(".block-card").nth(1).get_by_role(
+                "button", name="Slice"
+            ).click()
+            assert (
+                page.locator(
+                    ".block-card[data-block-id]:not([data-block-id='__meta__']):not([data-block-id='__references__'])"
+                ).count()
+                >= 2
+            )
+            page.locator(".block-card").nth(2).get_by_role(
+                "button", name="Merge↑"
+            ).click()
+            # Ensure block [1] still holds the broken math for step 8
+            first_ta = page.locator(".block-textarea").first
+            assert r"$\undefinedcmd$" in first_ta.input_value()
+
             # 8. Broken LaTeX -> PDF click opens red Error Details modal
             page.click("#btn-export-pdf")
             page.wait_for_selector("pre.error-detail-box", timeout=20000)

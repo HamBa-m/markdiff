@@ -327,7 +327,7 @@ function renderEditor() {
       const [left, right] = parts;
       const baseTitle = block.title;
       const newBlock = {
-        id: randomId(),
+        id: newBlockId(),
         title: makeSlicedTitle(baseTitle, 1, 2),
         content: right,
       };
@@ -358,7 +358,7 @@ function renderEditor() {
       }
       const baseTitle = block.title;
       const newBlocks = chunks.map((chunk, i) => ({
-        id: i === 0 ? block.id : randomId(),
+        id: i === 0 ? block.id : newBlockId(),
         title: makeSlicedTitle(baseTitle, i, chunks.length),
         content: chunk,
       }));
