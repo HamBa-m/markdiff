@@ -30,6 +30,7 @@ class Document(BaseModel):
     filename: str
     blocks: list[Block] = Field(default_factory=list)
     metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
+    references_bib: str = Field(default="")
     dirty: bool = False
     head_commit: Optional[str] = None
     project_id: Optional[str] = None
@@ -69,6 +70,7 @@ class SaveDocumentRequest(BaseModel):
 
     blocks: list[Block]
     metadata: Optional[DocumentMetadata] = None
+    references_bib: Optional[str] = None
     new_filename: Optional[str] = None
 
 
@@ -78,6 +80,7 @@ class CommitRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=200)
     blocks: Optional[list[Block]] = None
     metadata: Optional[DocumentMetadata] = None
+    references_bib: Optional[str] = None
 
 
 class CommitInfo(BaseModel):
@@ -136,6 +139,7 @@ class ExportLatexRequest(BaseModel):
     author: Optional[str] = None
     email: Optional[str] = None
     date: Optional[str] = None
+    references_bib: Optional[str] = None
     blocks: Optional[list[Block]] = None
 
 

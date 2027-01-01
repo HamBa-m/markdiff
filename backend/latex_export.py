@@ -15,6 +15,11 @@ import tempfile
 import time
 from pathlib import Path
 
+from backend.bib import (
+    build_thebibliography,
+    extract_cited_keys,
+    replace_at_citations_with_latex,
+)
 from backend.models import Block
 
 logger = logging.getLogger("markdiff.latex")
@@ -162,13 +167,16 @@ def escape_latex_text(text: str) -> str:
     return "".join(LATEX_ESCAPES.get(ch, ch) for ch in text)
 
 
-def convert_inline_markdown(text: str) -> str:
-    """Convert inline Markdown formatting while keeping inline math intact."""
+def convert_inline_markdown(text: str, valid_cite_keys: set[str] | None = None) -> str:
+    """Convert inline Markdown formatting while keeping math and `@key` citations."""
     parts: list[str] = []
     cursor = 0
     for match in INLINE_TOKEN_RE.finditer(text):
         if match.start() > cursor:
-            parts.append(escape_latex_text(text[cursor : match.start()]))
+            prose = escape_latex_text(text[cursor : match.start()])
+            if valid_cite_keys:
+                prose = replace_at_citations_with_latex(prose, valid_cite_keys)
+            parts.append(prose)
 
         math_tok, code_tok, bold_tok, italic_tok = match.groups()
         if math_tok is not None:
@@ -176,17 +184,28 @@ def convert_inline_markdown(text: str) -> str:
         elif code_tok is not None:
             parts.append(r"\texttt{" + escape_latex_text(code_tok[1:-1]) + "}")
         elif bold_tok is not None:
-            parts.append(r"\textbf{" + convert_inline_markdown(bold_tok[2:-2]) + "}")
+            parts.append(
+                r"\textbf{"
+                + convert_inline_markdown(bold_tok[2:-2], valid_cite_keys)
+                + "}"
+            )
         elif italic_tok is not None:
-            parts.append(r"\textit{" + convert_inline_markdown(italic_tok[1:-1]) + "}")
+            parts.append(
+                r"\textit{"
+                + convert_inline_markdown(italic_tok[1:-1], valid_cite_keys)
+                + "}"
+            )
         cursor = match.end()
 
     if cursor < len(text):
-        parts.append(escape_latex_text(text[cursor:]))
+        prose = escape_latex_text(text[cursor:])
+        if valid_cite_keys:
+            prose = replace_at_citations_with_latex(prose, valid_cite_keys)
+        parts.append(prose)
     return "".join(parts)
 
 
-def convert_block_body(content: str) -> str:
+def convert_block_body(content: str, valid_cite_keys: set[str] | None = None) -> str:
     """Convert a single Markdown block body into LaTeX body text."""
     lines = content.splitlines()
     out: list[str] = []
@@ -280,7 +299,9 @@ def convert_block_body(content: str) -> str:
         if heading_match:
             close_lists()
             level = len(heading_match.group(1))
-            title_tex = convert_inline_markdown(heading_match.group(2).strip())
+            title_tex = convert_inline_markdown(
+                heading_match.group(2).strip(), valid_cite_keys
+            )
             cmd_map = {
                 1: "section",
                 2: "subsection",
@@ -300,7 +321,9 @@ def convert_block_body(content: str) -> str:
             if not in_ul:
                 out.append(r"\begin{itemize}")
                 in_ul = True
-            out.append(rf"  \item {convert_inline_markdown(ul_match.group(1))}")
+            out.append(
+                rf"  \item {convert_inline_markdown(ul_match.group(1), valid_cite_keys)}"
+            )
             i += 1
             continue
 
@@ -313,7 +336,9 @@ def convert_block_body(content: str) -> str:
             if not in_ol:
                 out.append(r"\begin{enumerate}")
                 in_ol = True
-            out.append(rf"  \item {convert_inline_markdown(ol_match.group(1))}")
+            out.append(
+                rf"  \item {convert_inline_markdown(ol_match.group(1), valid_cite_keys)}"
+            )
             i += 1
             continue
 
@@ -322,14 +347,14 @@ def convert_block_body(content: str) -> str:
         if quote_match:
             close_lists()
             out.append(r"\begin{quote}")
-            out.append(convert_inline_markdown(quote_match.group(1)))
+            out.append(convert_inline_markdown(quote_match.group(1), valid_cite_keys))
             out.append(r"\end{quote}")
             i += 1
             continue
 
         # Regular paragraph line.
         close_lists()
-        out.append(convert_inline_markdown(line))
+        out.append(convert_inline_markdown(line, valid_cite_keys))
         i += 1
 
     close_lists()
@@ -343,6 +368,7 @@ def blocks_to_latex(
     author: str = "Author",
     email: str | None = None,
     date: str | None = None,
+    references_bib: str = "",
     preset: str = "article",
     workspace_dir: Path | None = None,
 ) -> str:
@@ -392,10 +418,19 @@ def blocks_to_latex(
         ]
     )
 
+    cited_keys = extract_cited_keys([b.content for b in blocks])
+    bib_block, valid_keys = build_thebibliography(
+        references_bib, escape_latex_text, cited_keys=cited_keys
+    )
+
     body: list[str] = []
     for block in blocks:
         body.append(f"% --- MarkDiff Block [{block.id}]: {block.title} ---")
-        body.append(convert_block_body(block.content))
+        body.append(convert_block_body(block.content, valid_keys or None))
+        body.append("")
+
+    if bib_block:
+        body.append(bib_block)
         body.append("")
 
     footer = [r"\end{document}", ""]

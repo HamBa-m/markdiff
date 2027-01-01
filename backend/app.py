@@ -417,11 +417,13 @@ def create_app(
     def get_project(project_id: str) -> Document:
         _, p_storage, p_git, md_name = _resolve_project(project_id)
         blocks, meta = p_storage.load_document_with_metadata(md_name)
+        refs = p_storage.load_references(md_name)
         paths = [md_name, p_storage.relative_manifest_path(md_name)]
         return Document(
             filename=md_name,
             blocks=blocks,
             metadata=meta,
+            references_bib=refs,
             dirty=p_git.is_file_dirty(paths),
             head_commit=p_git.head_commit(),
             project_id=project_id,
@@ -434,11 +436,15 @@ def create_app(
         _, existing_meta = p_storage.load_document_with_metadata(md_name)
         meta = payload.metadata if payload.metadata is not None else existing_meta
         p_storage.save_document(md_name, payload.blocks, meta)
+        if payload.references_bib is not None:
+            p_storage.save_references(payload.references_bib)
+        refs = p_storage.load_references(md_name)
         paths = [md_name, p_storage.relative_manifest_path(md_name)]
         return Document(
             filename=md_name,
             blocks=payload.blocks,
             metadata=meta,
+            references_bib=refs,
             dirty=p_git.is_file_dirty(paths),
             head_commit=p_git.head_commit(),
             project_id=project_id,
@@ -467,7 +473,11 @@ def create_app(
             _, existing_meta = p_storage.load_document_with_metadata(md_name)
             meta = payload.metadata if payload.metadata is not None else existing_meta
             p_storage.save_document(md_name, payload.blocks, meta)
+        if payload.references_bib is not None:
+            p_storage.save_references(payload.references_bib)
         paths = [md_name, p_storage.relative_manifest_path(md_name)]
+        if p_storage.references_path().is_file():
+            paths.append("references.bib")
         if p_storage.figures_dir.is_dir() and any(p_storage.figures_dir.iterdir()):
             paths.append("figures")
         if p_storage.templates_dir.is_dir() and any(p_storage.templates_dir.iterdir()):
@@ -490,6 +500,7 @@ def create_app(
             filename=md_name,
             blocks=blocks,
             metadata=meta,
+            references_bib=p_storage.load_references(md_name),
             dirty=p_git.is_file_dirty(paths),
             head_commit=p_git.head_commit(),
             project_id=project_id,
@@ -615,12 +626,18 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_refs = (
+            payload.references_bib
+            if payload.references_bib is not None
+            else p_storage.load_references(md_name)
+        )
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
         )
@@ -643,12 +660,18 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_refs = (
+            payload.references_bib
+            if payload.references_bib is not None
+            else p_storage.load_references(md_name)
+        )
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
         )
@@ -703,6 +726,7 @@ def create_app(
         try:
             safe = normalize_md_filename(filename)
             blocks, meta = storage.load_document_with_metadata(safe)
+            refs = storage.load_references(safe)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
@@ -711,6 +735,7 @@ def create_app(
             filename=safe,
             blocks=blocks,
             metadata=meta,
+            references_bib=refs,
             dirty=git.is_file_dirty(_doc_paths(safe)),
             head_commit=git.head_commit(),
         )
@@ -732,12 +757,16 @@ def create_app(
                 )
             meta = payload.metadata if payload.metadata is not None else existing_meta
             storage.save_document(target, payload.blocks, meta)
+            if payload.references_bib is not None:
+                storage.save_references(payload.references_bib)
+            refs = storage.load_references(target)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return Document(
             filename=target,
             blocks=payload.blocks,
             metadata=meta or storage.parse_metadata(None),
+            references_bib=refs,
             dirty=git.is_file_dirty(_doc_paths(target)),
             head_commit=git.head_commit(),
         )
@@ -803,6 +832,7 @@ def create_app(
             filename=safe,
             blocks=blocks,
             metadata=meta,
+            references_bib=storage.load_references(safe),
             dirty=git.is_file_dirty(_doc_paths(safe)),
             head_commit=git.head_commit(),
         )
@@ -913,12 +943,18 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_refs = (
+            payload.references_bib
+            if payload.references_bib is not None
+            else storage.load_references(safe)
+        )
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=ws,
         )
@@ -949,12 +985,18 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_refs = (
+            payload.references_bib
+            if payload.references_bib is not None
+            else storage.load_references(safe)
+        )
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=ws,
         )

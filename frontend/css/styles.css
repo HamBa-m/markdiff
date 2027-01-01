@@ -1263,6 +1263,87 @@ body {
   flex-shrink: 0;
 }
 
+/* Pinned [R] References (BibTeX) & Inline @key Citations */
+.references-editor-card {
+  border-left-color: #7c3aed;
+}
+
+.references-card {
+  border-left-color: #7c3aed;
+}
+
+.references-list {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-size: calc(var(--preview-font-size) * 0.9);
+  line-height: 1.55;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ref-key {
+  font-family: var(--mono);
+  font-size: 0.82em;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+
+.cite-pill {
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--edit-block-bg);
+  border-radius: 3px;
+  padding: 0 4px;
+  cursor: help;
+}
+
+.cite-missing {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px dashed #d97706;
+  border-radius: 3px;
+  padding: 0 3px;
+  cursor: help;
+}
+
+.cite-ac-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.cite-ac-item:hover,
+.cite-ac-item.active {
+  background: var(--edit-block-bg);
+  color: var(--diff-edit);
+}
+
+.cite-ac-desc {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
 .list-item {
   display: flex;
   align-items: center;
