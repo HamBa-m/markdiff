@@ -133,8 +133,8 @@ function renderEditor() {
     </label>
     <div class="metadata-row">
       <label class="metadata-field">
-        <span>Author(s)</span>
-        <input id="meta-author-input" type="text" placeholder="Author names" />
+        <span>Author</span>
+        <input id="meta-author-input" type="text" placeholder="Author name" />
       </label>
       <label class="metadata-field">
         <span>Author Email</span>
