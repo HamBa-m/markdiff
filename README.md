@@ -133,7 +133,14 @@ pip install playwright
 pytest tests/test_ui_e2e.py -v
 ```
 
-See [AGENTS.md](AGENTS.md) for architecture notes and [CHANGELOG.md](CHANGELOG.md) for release history.
+## Documentation
+
+- [Documentation Home](docs/index.md)
+- [User Guide](docs/USER_GUIDE.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [API Reference](docs/API.md)
+- [Contributing](docs/CONTRIBUTING.md)
+- [AGENTS.md](AGENTS.md) &middot; [CHANGELOG.md](CHANGELOG.md)
 
 ## License
 
