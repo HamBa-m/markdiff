@@ -170,6 +170,7 @@ class AppSettings(BaseModel):
     git_author_email: str = Field(default="", max_length=160)
     pdflatex_path: str = Field(default="", max_length=400)
     latex_preset: str = Field(default="article", max_length=40)
+    log_level: str = Field(default="INFO", max_length=16)
     autosave_delay_ms: int = Field(default=350, ge=100, le=5000)
     spellcheck: bool = Field(default=False)
 
@@ -190,3 +191,11 @@ class SettingsResponse(BaseModel):
     detected_pdflatex: Optional[str] = None
     latex_presets: list[LatexPresetInfo] = Field(default_factory=list)
     restart_required: bool = False
+
+
+class LogsResponse(BaseModel):
+    """Response for the in-app log viewer (`GET /api/logs`)."""
+
+    log_file: str
+    level: str
+    lines: list[str] = Field(default_factory=list)

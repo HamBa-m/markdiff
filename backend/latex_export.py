@@ -7,13 +7,17 @@ Design decisions (6):
 
 from __future__ import annotations
 
+import logging
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from backend.models import Block
+
+logger = logging.getLogger("markdiff.latex")
 
 LATEX_PRESETS: dict[str, dict[str, str]] = {
     "article": {
@@ -451,6 +455,7 @@ def compile_latex_to_pdf(
             str(tex_file),
         ]
 
+        t0 = time.perf_counter()
         last_stdout = ""
         for _ in range(2):
             result = subprocess.run(
@@ -465,6 +470,12 @@ def compile_latex_to_pdf(
             last_stdout = result.stdout
             if result.returncode != 0:
                 log_tail = "\n".join(last_stdout.splitlines()[-25:])
+                logger.error(
+                    "pdflatex failed (exit %s) in %s:\n%s",
+                    result.returncode,
+                    workspace_dir.name,
+                    log_tail,
+                )
                 raise LatexCompileError(
                     f"pdflatex failed (exit code {result.returncode}):\n{log_tail}"
                 )
@@ -472,4 +483,12 @@ def compile_latex_to_pdf(
         pdf_file = tmp_path / "draft.pdf"
         if not pdf_file.is_file():
             raise LatexCompileError("pdflatex finished but did not produce a PDF file.")
-        return pdf_file.read_bytes()
+        pdf_bytes = pdf_file.read_bytes()
+        elapsed = time.perf_counter() - t0
+        logger.info(
+            "pdflatex compiled %s (%d bytes) in %.2fs",
+            workspace_dir.name,
+            len(pdf_bytes),
+            elapsed,
+        )
+        return pdf_bytes

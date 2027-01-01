@@ -13,6 +13,7 @@ node_modules/
 # User workspace (uses its own isolated Git repo inside papers/)
 papers/
 .markdiff-settings.json
+logs/
 
 # OS / Editor
 .DS_Store

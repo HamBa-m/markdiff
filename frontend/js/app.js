@@ -858,8 +858,21 @@ els.btnSettings.addEventListener("click", async () => {
       <input id="set-pdflatex" type="text" placeholder="Auto-detect from PATH" />
       <p class="settings-hint" id="set-pdflatex-status"></p>
 
-      <label for="set-autosave">Auto-save Debounce (ms)</label>
-      <input id="set-autosave" type="number" min="100" max="5000" step="50" />
+      <div class="settings-row">
+        <div class="form-field">
+          <label for="set-autosave">Auto-save Debounce (ms)</label>
+          <input id="set-autosave" type="number" min="100" max="5000" step="50" />
+        </div>
+        <div class="form-field">
+          <label for="set-log-level">Log Level</label>
+          <select id="set-log-level">
+            <option value="DEBUG">DEBUG</option>
+            <option value="INFO">INFO</option>
+            <option value="WARNING">WARNING</option>
+            <option value="ERROR">ERROR</option>
+          </select>
+        </div>
+      </div>
 
       <label class="checkbox-field">
         <input id="set-spellcheck" type="checkbox" />
@@ -883,6 +896,7 @@ els.btnSettings.addEventListener("click", async () => {
       presetSelect.appendChild(opt);
     }
     form.querySelector("#set-autosave").value = String(s.autosave_delay_ms || 350);
+    form.querySelector("#set-log-level").value = s.log_level || "INFO";
     form.querySelector("#set-spellcheck").checked = Boolean(s.spellcheck);
 
     if (data.restart_required) {
@@ -891,6 +905,34 @@ els.btnSettings.addEventListener("click", async () => {
       warn.textContent = "Workspace path differs from the running server. Restart uvicorn to load the new folder.";
       form.appendChild(warn);
     }
+
+    const logsBtn = makeBtn("View Logs", "mb-btn", async () => {
+      try {
+        const logData = await api.getLogs(200);
+        const info = document.createElement("p");
+        info.className = "settings-hint";
+        info.textContent = `${logData.log_file} (level: ${logData.level}, last ${logData.lines.length} lines)`;
+        const pre = document.createElement("pre");
+        pre.className = "log-viewer";
+        pre.textContent = logData.lines.length
+          ? logData.lines.join("\n")
+          : "No log entries yet.";
+        const refreshBtn = makeBtn("Refresh", "small-btn", async () => {
+          const fresh = await api.getLogs(200);
+          info.textContent = `${fresh.log_file} (level: ${fresh.level}, last ${fresh.lines.length} lines)`;
+          pre.textContent = fresh.lines.length
+            ? fresh.lines.join("\n")
+            : "No log entries yet.";
+        });
+        openModal(
+          "Application Logs",
+          [info, pre],
+          [refreshBtn, makeBtn("Close", "mb-btn", closeModal)]
+        );
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
 
     const resetBtn = makeBtn("Reset UI Defaults", "mb-btn", () => {
       localStorage.removeItem("markdiff_theme");
@@ -911,6 +953,7 @@ els.btnSettings.addEventListener("click", async () => {
           git_author_email: form.querySelector("#set-git-email").value.trim(),
           pdflatex_path: form.querySelector("#set-pdflatex").value.trim(),
           latex_preset: form.querySelector("#set-preset").value || "article",
+          log_level: form.querySelector("#set-log-level").value || "INFO",
           autosave_delay_ms: Number(form.querySelector("#set-autosave").value) || 350,
           spellcheck: form.querySelector("#set-spellcheck").checked,
         };
@@ -931,7 +974,11 @@ els.btnSettings.addEventListener("click", async () => {
       }
     });
 
-    openModal("Settings", [form], [resetBtn, makeBtn("Cancel", "mb-btn", closeModal), saveBtn]);
+    openModal(
+      "Settings",
+      [form],
+      [logsBtn, resetBtn, makeBtn("Cancel", "mb-btn", closeModal), saveBtn]
+    );
   } catch (err) {
     showToast(err.message, true);
   }
