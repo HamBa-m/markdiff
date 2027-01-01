@@ -5,31 +5,39 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
-- **GitHub Actions CI** (`.github/workflows/ci.yml`) running `black --check`, `pytest -v`, and `node --check` on pushes and PRs to `main`.
-- **MIT Non-Commercial License (`MIT-NC`)** in `LICENSE`.
-- **Linux installation guide** (Debian/Ubuntu, Fedora/RHEL, Arch) and status badges (CI, License, Python 3.10+, Black) in `README.md`.
-- **`AGENTS.md`** documenting repository architecture, offline invariants, coding conventions, and verification commands.
-- **`CHANGELOG.md`** tracking project milestones.
+- **Settings modal** (PR #4 — `feat/settings-modal`): local persistence in gitignored `.markdiff-settings.json` via `GET`/`PUT /api/settings` covering workspace folder path (with restart notice), default LaTeX/PDF author, Git author name/email, `pdflatex` path override, auto-save debounce delay, editor spellcheck toggle, and *Reset UI Defaults*.
+- **Venue LaTeX/PDF output presets** (PR #4 — `feat/settings-modal`): built-in draft presets for `Standard Article`, `NeurIPS`, `ICLR`, `ICML`, `IJCAI`, `AAAI`, `ECAI`, `AAMAS`, `ACM`, and `IEEE Conference`, with automatic `.cls` detection from `templates/` and clean draft fallback when official venue classes are absent.
+- **Offline venue templates manager** (PR #5 — `feat/templates-ui-upload`): auto-created `templates/` directory, `GET`/`POST`/`DELETE /api/templates` with extension validation (`.sty`, `.cls`, `.bst`, `.def`, `.clo`, `.bbx`, `.cbx`) and path-traversal protection, plus a standalone **Templates** menubar button with drag-and-drop and click-to-select upload.
+- **Project-per-folder draft repositories** (PR #6 — `feat/project-per-folder`): every new draft creates an isolated `papers/<slug>/` folder with its own `.git/`, single `.md` file, `.markdiff/<slug>.json`, `figures/`, and `templates/`. Added `backend/projects.py`, project-scoped `/api/projects/...` endpoints, `/project-figures/{id}/{file}`, branch display, and legacy flat-draft compatibility under **Open**.
+- **Interactive tutorial draft** (PR #6 — `feat/project-per-folder`): replaced seeded `sample_paper.md` with a 6-block quick-start and Markdown/LaTeX/diff typing guide.
+- **Persistent pinned `[0]` paper metadata block** (PR #8 — `feat/paper-metadata-block`): undeletable first card storing **Title**, **Author**, **Author Email**, and **Date** inside sidecar `.markdiff/<name>.json` (keeping `.md` clean), rendered as a centered paper header in **Live Output**, restored on Git `Revert`, and wired into LaTeX/PDF export (`\title`, `\author` with `\texttt{email}`, `\date`).
+
+### Changed
+- **Panel headings & commit badge** (PR #7 — `fix/panel-headers`): simplified headings to **Draft** / **Live Output**, kept both panel headers single-line aligned, and truncated long commit messages in `.baseline-badge` with ellipsis and hover tooltip.
+- **Preview readability** (PR #7 — `fix/panel-headers`): switched `.preview-content` from Georgia serif to crisp sans-serif (`var(--sans)`, `line-height: 1.7`).
+- **Single-author label** (PR #9 — `fix/single-author-label`): simplified `AUTHOR(S)` → `Author` (`Author name`) in the pinned metadata block to match the single-author / single-email schema.
+
+### Fixed
+- **Blockquote & inline code styling** (PR #7 — `fix/panel-headers`): added left accent bar and surface tint for `blockquote`, plus subtle pill styling for inline `code`.
 
 ## [0.1.0] - 2026-12-30
 
-### Added (PR #1 — `feat/markdiff-mvp`)
-- **FastAPI backend** (`backend/app.py`, `backend/models.py`) serving REST API and offline static frontend.
-- **Plain Markdown + sidecar JSON manifest storage** (`backend/storage.py`): `.md` files remain clean without injected markers; block IDs and titles live in `papers/.markdiff/<name>.json`.
-- **Isolated Git versioning** (`backend/git_ops.py`): workspace commits, history, and reverts run in `papers/.git`, isolated from the application source repository.
-- **4-color visual diff engine** (`backend/diff_engine.py`): atomic tokenization preserving inline math (`$...$`), display math (`$$...$$`), and fenced code blocks; emits `legacy` (black), `add` (green), `delete` (red), and adjacent delete+insert `edit` (blue with previous-text tooltip).
-- **LaTeX & PDF export** (`backend/latex_export.py`): deterministic Markdown → `.tex` converter and local `pdflatex` compilation pipeline with relative `figures/` support.
-- **2-panel offline UI** (`frontend/`): sticky top menubar with New, Open, Save As, Delete, Commit, Revert, View (`R/L ↔ U/D`), Sync Scroll, PDF, and LaTeX controls; Jupyter-style titled block editor; locally vendored KaTeX (+ fonts), Marked, and Highlight.js.
-- **Automated test suite** (`tests/`): unit and API integration tests covering storage, diff engine, Git operations, LaTeX export, and FastAPI endpoints.
+### Added
+- **FastAPI backend** (PR #1 — `feat/markdiff-mvp`): REST API and offline static frontend (`backend/app.py`, `backend/models.py`).
+- **Plain Markdown + sidecar JSON manifest storage** (PR #1 — `feat/markdiff-mvp`): `.md` files remain clean without injected markers; block IDs and titles live in `papers/.markdiff/<name>.json` (`backend/storage.py`).
+- **Isolated Git versioning** (PR #1 — `feat/markdiff-mvp`): workspace commits, history, and reverts run in `papers/.git`, isolated from the source repository (`backend/git_ops.py`).
+- **4-color visual diff engine** (PR #1 — `feat/markdiff-mvp`): atomic tokenization preserving inline math (`$...$`), display math (`$$...$$`), and fenced code blocks; emits `legacy` (black), `add` (green), `delete` (red), and adjacent delete+insert `edit` (blue with previous-text tooltip) (`backend/diff_engine.py`).
+- **LaTeX & PDF export** (PR #1 — `feat/markdiff-mvp`): deterministic Markdown → `.tex` converter and local `pdflatex` compilation pipeline with relative `figures/` support (`backend/latex_export.py`).
+- **2-panel offline UI** (PR #1 — `feat/markdiff-mvp`): sticky top menubar with New, Open, Save As, Delete, Commit, Revert, View (`R/L ↔ U/D`), Sync Scroll, PDF, and LaTeX controls; Jupyter-style titled block editor; locally vendored KaTeX (+ fonts), Marked, and Highlight.js.
+- **Automated test suite** (PR #1 — `feat/markdiff-mvp`): unit and API integration tests covering storage, diff engine, Git operations, LaTeX export, and FastAPI endpoints (`tests/`).
+- **Dark mode, font controls & auto-sizing** (PR #2 — `feat/ui-polish-darkmode-scroll`): dark mode toggle (with black `MΔ` logo badge), independent per-panel `A−`/`A+` font controls (`10px`–`28px`), and automatic block textarea sizing.
+- **Repository polish & CI** (PR #3 — `chore/ci-license-docs`): GitHub Actions CI (`.github/workflows/ci.yml`), `LICENSE` (`MIT-NC`), Linux installation guide, README badges, `AGENTS.md`, and `CHANGELOG.md`.
 
-### Added (PR #2 — `feat/ui-polish-darkmode-scroll`)
-- **Dark mode toggle** persisted in `localStorage`, including theme-aware diff highlights, KaTeX text, Highlight.js tokens, and a black `MΔ` logo badge.
-- **Independent panel font-size controls** (`A−`/`A+`, `10px`–`28px`, persisted in `localStorage`) for both Editor and Preview panels.
-- **Automatic block textarea sizing** after DOM mount, with dynamic resize on input, font-size change, layout toggle, and window resize.
-
-### Fixed (PR #2 — `feat/ui-polish-darkmode-scroll`)
-- **Left-panel scrolling:** added `flex-shrink: 0` to `.block-card` and `.preview-card` so cards overflow `.panel-body` instead of compressing vertically.
-- **Scroll synchronization:** switched `scroll_sync.js` from `offsetTop` to `getBoundingClientRect()` relative to each scroll container, increased lock debounce, and added explicit top/bottom edge snapping.
-- **Edited block rendering:** kept Markdown headings, lists, bold formatting, KaTeX math, and Highlight.js code blocks rendered inside edited blocks (including extracting math/code from merged `legacy` prose spans).
-- **Static asset caching:** added `Cache-Control: no-store` middleware for `/` and `/static/*` and cache-busted ES module import URLs (`?v=2`).
+### Fixed
+- **Left-panel scrolling** (PR #2 — `feat/ui-polish-darkmode-scroll`): added `flex-shrink: 0` to `.block-card` and `.preview-card` so cards overflow `.panel-body` instead of compressing vertically.
+- **Scroll synchronization** (PR #2 — `feat/ui-polish-darkmode-scroll`): switched `scroll_sync.js` from `offsetTop` to `getBoundingClientRect()` relative to each scroll container, increased lock debounce, and added explicit top/bottom edge snapping.
+- **Edited block rendering** (PR #2 — `feat/ui-polish-darkmode-scroll`): kept Markdown headings, lists, bold formatting, KaTeX math, and Highlight.js code blocks rendered inside edited blocks (including extracting math/code from merged `legacy` prose spans).
+- **Static asset caching** (PR #2 — `feat/ui-polish-darkmode-scroll`): added `Cache-Control: no-store` middleware for `/` and `/static/*` and cache-busted ES module import URLs (`?v=2`).
