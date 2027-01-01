@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **LaTeX math autocomplete & cheat-sheet** (PR #11 — `feat/latex-autocomplete-cheatsheet`): offline `frontend/js/latex_helper.js` powered by vendored KaTeX; autocomplete triggers strictly inside `$...$` / `$$...$$` on `\` with live symbol previews (`↑`/`↓`, `Tab`/`Enter` placing cursor inside `{}`, `Esc` dismiss), plus a top menubar **∑ Help** searchable, categorized cheat-sheet modal with click-to-insert or copy.
+
+### Changed
+- **Documentation & release notes** (PR #10 — `chore/changelog-v0.2.0`, PR #12 — `docs/update-readme`): populated `v0.2.0` changelog entries for PRs #4–#9 and refreshed `README.md` with the full v0.2 feature set, workspace layout tree, keyboard shortcuts table, Windows check commands, and Built-in Tutorial Draft section.
+
+### Fixed
+- **Math/code rendering inside diff spans** (PR #11 — `feat/latex-autocomplete-cheatsheet`): extended `extractMathAndCode` in `diff_render.js` to run on `add`, `delete`, and `edit` prose spans (not only `legacy`), so newly added or edited inline/display equations render immediately with their diff highlight colors.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added
