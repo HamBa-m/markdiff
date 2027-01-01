@@ -17,7 +17,8 @@ Lightweight, **100% offline** web application for drafting research papers in Ma
 - **LaTeX math autocomplete & cheat-sheet:** Typing `\` strictly inside `$...$` or `$$...$$` opens a floating autocomplete popup with live KaTeX previews (`↑`/`↓`, `Tab`/`Enter` accepts with cursor inside `{}`, `Esc` dismisses). The menubar **∑ Help** button opens a searchable, categorized cheat-sheet with click-to-insert.
 - **Figures & Venue Templates:** Import images per block (**Fig**) into `figures/` with relative Markdown paths. Upload official venue `.sty`, `.cls`, `.bst`, `.def`, `.clo`, `.bbx`, `.cbx` files via the standalone **Templates** button (drag-and-drop or file picker).
 - **LaTeX & PDF export with venue presets:** Built-in Markdown → `.tex` converter and local `pdflatex` compiler with 10 presets (**Standard Article**, **NeurIPS**, **ICLR**, **ICML**, **IJCAI**, **AAAI**, **ECAI**, **AAMAS**, **ACM**, **IEEE Conference**). Automatically switches to official `.cls` files when placed in `templates/`, otherwise compiles using a venue-proportioned draft layout.
-- **Settings modal:** Persists workspace folder path, default LaTeX/PDF author, Git author name/email, selected venue preset, `pdflatex` path override, auto-save debounce delay, and editor spellcheck toggle in gitignored `.markdiff-settings.json`.
+- **Settings modal:** Persists workspace folder path, default LaTeX/PDF author, Git author name/email, selected venue preset, `pdflatex` path override, log level (`DEBUG`/`INFO`/`WARNING`/`ERROR`), auto-save debounce delay, and editor spellcheck toggle in gitignored `.markdiff-settings.json`.
+- **Structured logging & error handling:** Logs to console and rotating `logs/markdiff.log` (5 MB × 3 backups, gitignored) with an in-app **Settings → View Logs** viewer. Includes global `422`/`500` JSON handlers, `git`/`pdflatex` timeout guards, chunked upload caps (`25 MB` figures, `5 MB` templates), an **Error Details** modal (**Copy Error** + **View Logs**), and a `beforeunload` unsaved-edit guard.
 - **Dark mode & panel font controls:** Persisted in `localStorage` with independent `A−`/`A+` controls (`10px`–`28px`) for both panels and styled blockquotes / inline code pills.
 - **Built-in interactive tutorial:** First run seeds `papers/sample_paper.md` as a 6-block MarkDiff quick-start and typing guide.
 - **Zero CDN dependencies:** KaTeX (+ fonts), Marked, and Highlight.js are vendored locally under `frontend/vendor/`.
@@ -121,6 +122,15 @@ On Windows with `.venv`:
 ```powershell
 .\.venv\Scripts\black.exe --check backend tests
 .\.venv\Scripts\pytest.exe -v
+```
+
+### Automated UI E2E Tests (Playwright)
+
+`tests/test_ui_e2e.py` runs end-to-end checks in headless Chrome (`channel="chrome"`, offline) or bundled Chromium, and executes in parallel on GitHub Actions CI. It auto-skips if `playwright` is not installed locally:
+
+```bash
+pip install playwright
+pytest tests/test_ui_e2e.py -v
 ```
 
 See [AGENTS.md](AGENTS.md) for architecture notes and [CHANGELOG.md](CHANGELOG.md) for release history.
