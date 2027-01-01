@@ -9,6 +9,8 @@
 
 Lightweight, **100% offline** web application for drafting research papers in Markdown with visual 4-color diff tracking, Jupyter-style titled blocks, isolated per-draft Git repositories, scientific notation rendering, venue LaTeX/PDF export, and interactive math assistance.
 
+![MarkDiff Demo](docs/assets/demo.gif)
+
 ## Features
 
 - **Project-per-folder Git repositories:** Clicking **New** creates an isolated `papers/<slug>/` folder with its own `.git/`, single `.md` file, `.markdiff/<slug>.json`, `figures/`, and `templates/`. Existing flat drafts remain accessible under **Open**.
