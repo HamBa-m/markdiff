@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [0.2.0] - 2027-01-01
 
 ### Added
+- **LaTeX math autocomplete & cheat-sheet** (PR #11 — `feat/latex-autocomplete-cheatsheet`): offline `frontend/js/latex_helper.js` powered by vendored KaTeX; autocomplete triggers strictly inside `$...$` / `$$...$$` on `\` with live symbol previews (`↑`/`↓`, `Tab`/`Enter` placing cursor inside `{}`, `Esc` dismiss), plus a top menubar **∑ Help** searchable, categorized cheat-sheet modal with click-to-insert or copy.
 - **Settings modal** (PR #4 — `feat/settings-modal`): local persistence in gitignored `.markdiff-settings.json` via `GET`/`PUT /api/settings` covering workspace folder path (with restart notice), default LaTeX/PDF author, Git author name/email, `pdflatex` path override, auto-save debounce delay, editor spellcheck toggle, and *Reset UI Defaults*.
 - **Venue LaTeX/PDF output presets** (PR #4 — `feat/settings-modal`): built-in draft presets for `Standard Article`, `NeurIPS`, `ICLR`, `ICML`, `IJCAI`, `AAAI`, `ECAI`, `AAMAS`, `ACM`, and `IEEE Conference`, with automatic `.cls` detection from `templates/` and clean draft fallback when official venue classes are absent.
 - **Offline venue templates manager** (PR #5 — `feat/templates-ui-upload`): auto-created `templates/` directory, `GET`/`POST`/`DELETE /api/templates` with extension validation (`.sty`, `.cls`, `.bst`, `.def`, `.clo`, `.bbx`, `.cbx`) and path-traversal protection, plus a standalone **Templates** menubar button with drag-and-drop and click-to-select upload.
@@ -19,8 +20,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Panel headings & commit badge** (PR #7 — `fix/panel-headers`): simplified headings to **Draft** / **Live Output**, kept both panel headers single-line aligned, and truncated long commit messages in `.baseline-badge` with ellipsis and hover tooltip.
 - **Preview readability** (PR #7 — `fix/panel-headers`): switched `.preview-content` from Georgia serif to crisp sans-serif (`var(--sans)`, `line-height: 1.7`).
 - **Single-author label** (PR #9 — `fix/single-author-label`): simplified `AUTHOR(S)` → `Author` (`Author name`) in the pinned metadata block to match the single-author / single-email schema.
+- **Documentation & release notes** (PR #10 — `chore/changelog-v0.2.0`, PR #12 — `docs/update-readme`): populated `v0.2.0` changelog entries and refreshed `README.md` with the full v0.2 feature set, workspace layout tree, keyboard shortcuts table, Windows check commands, and Built-in Tutorial Draft section.
 
 ### Fixed
+- **Math/code rendering inside diff spans** (PR #11 — `feat/latex-autocomplete-cheatsheet`): extended `extractMathAndCode` in `diff_render.js` to run on `add`, `delete`, and `edit` prose spans (not only `legacy`), so newly added or edited inline/display equations render immediately with their diff highlight colors.
 - **Blockquote & inline code styling** (PR #7 — `fix/panel-headers`): added left accent bar and surface tint for `blockquote`, plus subtle pill styling for inline `code`.
 
 ## [0.1.0] - 2026-12-30
