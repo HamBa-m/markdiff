@@ -1,6 +1,6 @@
 /**
  * Smart paste & drop helpers for MarkDiff (100% offline).
- * - Converts spreadsheet TSV clipboard text into clean GFM Markdown tables.
+ * - Converts spreadsheet TSV or CSV clipboard text into clean GFM Markdown tables.
  * - Extracts pasted or dropped image files and assigns safe timestamped names
  *   to nameless clipboard blobs (e.g. screenshots).
  */
@@ -16,12 +16,6 @@ const MIME_TO_EXT = {
 
 const ALLOWED_EXTS = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp"]);
 
-/**
- * Format a Date into a compact UTC-ish timestamp safe for filenames.
- *
- * @param {Date} [now]
- * @returns {string}
- */
 function timestampSuffix(now = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   return (
@@ -30,46 +24,57 @@ function timestampSuffix(now = new Date()) {
   );
 }
 
-/**
- * Escape a cell value for safe use inside a GFM Markdown table.
- *
- * @param {string} raw
- * @returns {string}
- */
 function escapeTableCell(raw) {
   return raw.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
 }
 
 /**
- * Convert tab-separated spreadsheet clipboard text into a GFM Markdown table.
- * Returns null if the input does not look like a multi-row, multi-column table.
+ * Quote-aware single-line CSV/TSV splitter (handles RFC 4180 quoted commas/quotes).
  *
- * @param {string} text
+ * @param {string} line
+ * @param {string} delimiter
+ * @returns {string[]}
+ */
+function splitDelimitedLine(line, delimiter) {
+  if (delimiter === "\t") {
+    return line.split("\t");
+  }
+  const cells = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur);
+  return cells;
+}
+
+/**
+ * Build a GFM Markdown table from parsed row arrays.
+ *
+ * @param {string[][]} rows
  * @returns {string | null}
  */
-export function parseTsvToMarkdownTable(text) {
-  if (!text || !text.includes("\t")) return null;
-  const rawLines = text
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n")
-    .split("\n");
-
-  // Drop only leading/trailing completely empty lines.
-  while (rawLines.length && rawLines[0].trim() === "") rawLines.shift();
-  while (rawLines.length && rawLines[rawLines.length - 1].trim() === "") {
-    rawLines.pop();
-  }
-
-  // Require at least 2 rows (header + 1 data row) and tabs on every non-empty row.
-  if (rawLines.length < 2) return null;
-  if (!rawLines.every((line) => line.includes("\t"))) return null;
-
-  const rows = rawLines.map((line) => line.split("\t").map(escapeTableCell));
+function rowsToMarkdownTable(rows) {
+  if (rows.length < 2) return null;
   const colCount = Math.max(...rows.map((r) => r.length));
   if (colCount < 2) return null;
 
   const padRow = (row) => {
-    const padded = row.slice();
+    const padded = row.map(escapeTableCell);
     while (padded.length < colCount) padded.push("");
     return `| ${padded.join(" | ")} |`;
   };
@@ -78,6 +83,48 @@ export function parseTsvToMarkdownTable(text) {
   const sepLine = `| ${Array(colCount).fill("---").join(" | ")} |`;
   const bodyLines = rows.slice(1).map(padRow);
   return [headerLine, sepLine, ...bodyLines].join("\n");
+}
+
+/**
+ * Convert tab-separated (TSV) or comma-separated (CSV) clipboard text into a
+ * GFM Markdown table. Returns null when the input does not look tabular so
+ * ordinary prose paste is never hijacked.
+ *
+ * @param {string} text
+ * @returns {string | null}
+ */
+export function parseTsvToMarkdownTable(text) {
+  if (!text) return null;
+  const rawLines = text
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .split("\n");
+
+  while (rawLines.length && rawLines[0].trim() === "") rawLines.shift();
+  while (rawLines.length && rawLines[rawLines.length - 1].trim() === "") {
+    rawLines.pop();
+  }
+  if (rawLines.length < 2) return null;
+
+  // Prefer TSV when every line has a tab (Excel / LibreOffice / Google Sheets).
+  if (rawLines.every((line) => line.includes("\t"))) {
+    const rows = rawLines.map((line) => splitDelimitedLine(line, "\t"));
+    return rowsToMarkdownTable(rows);
+  }
+
+  // Fallback: detect strict CSV (consistent comma-separated column count >= 2).
+  if (rawLines.every((line) => line.includes(","))) {
+    const rows = rawLines.map((line) => splitDelimitedLine(line, ","));
+    const headerCols = rows[0].length;
+    if (
+      headerCols >= 2 &&
+      rows.every((r) => r.length === headerCols)
+    ) {
+      return rowsToMarkdownTable(rows);
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -90,7 +137,6 @@ export function parseTsvToMarkdownTable(text) {
 export function extractImageFileFromDataTransfer(dataTransfer) {
   if (!dataTransfer) return null;
 
-  // 1. Check DataTransferItemList first (handles pasted screenshots cleanly).
   if (dataTransfer.items) {
     for (const item of dataTransfer.items) {
       if (item.kind !== "file") continue;
@@ -107,7 +153,6 @@ export function extractImageFileFromDataTransfer(dataTransfer) {
     }
   }
 
-  // 2. Fallback to DataTransfer.files (handles drag-and-drop from OS file manager).
   if (dataTransfer.files) {
     for (const file of dataTransfer.files) {
       const mime = (file.type || "").toLowerCase();

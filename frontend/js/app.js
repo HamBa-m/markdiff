@@ -14,7 +14,7 @@ import { makeIconBtn } from "./icons.js?v=1";
 import {
   parseTsvToMarkdownTable,
   extractImageFileFromDataTransfer,
-} from "./paste_helpers.js?v=1";
+} from "./paste_helpers.js?v=2";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -586,18 +586,20 @@ function renderEditor() {
     };
 
     textarea.addEventListener("paste", (e) => {
-      const imgFile = extractImageFileFromDataTransfer(e.clipboardData);
-      if (imgFile) {
-        e.preventDefault();
-        handleImageTransfer(imgFile);
-        return;
-      }
+      // Check tabular text BEFORE image: Excel/Sheets copy both text/plain TSV
+      // AND a bitmap screenshot (image/png) onto the clipboard.
       const plain = e.clipboardData?.getData("text/plain") || "";
       const mdTable = parseTsvToMarkdownTable(plain);
       if (mdTable) {
         e.preventDefault();
         insertSnippetAtCursor(mdTable, "Paste table", true);
         showToast("Converted spreadsheet cells to Markdown table");
+        return;
+      }
+      const imgFile = extractImageFileFromDataTransfer(e.clipboardData);
+      if (imgFile) {
+        e.preventDefault();
+        handleImageTransfer(imgFile);
       }
     });
 
