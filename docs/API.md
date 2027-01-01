@@ -18,7 +18,7 @@ Errors return JSON with `detail` (and `code` for global handlers):
 | `400` | Invalid filename, unsupported extension, or bad commit ref |
 | `404` | Draft, project, figure, or template not found |
 | `409` | Duplicate name or commit with no staged changes |
-| `413` | Upload exceeds limit (**25 MB** figures, **5 MB** templates) |
+| `413` | Upload exceeds limit (**25 MB** figures, **10 MB** tables, **5 MB** templates) |
 | `422` | Request payload validation error (`code: "validation_error"`) |
 | `500` | Unhandled server error (`code: "internal_error"`) or `pdflatex` failure |
 
@@ -32,6 +32,7 @@ Errors return JSON with `detail` (and `code` for global handlers):
 | `GET` | `/api/settings` | Persisted `AppSettings`, `effective_workspace`, `detected_pdflatex`, `latex_presets`, and `restart_required`. |
 | `PUT` | `/api/settings` | Validate and persist `AppSettings`. Applies `log_level` and workspace Git author immediately. |
 | `GET` | `/api/logs?tail=200` | Return up to the last `tail` (`1`–`2000`) lines from `logs/markdiff.log`. |
+| `POST` | `/api/tables/parse` | Parse uploaded `.csv`, `.tsv`, `.txt`, or `.xlsx` (`multipart/form-data`, max **10 MB**; optional query params `delimiter`, `sheet`) into normalized rows for the Table Import Modal. Legacy `.xls` returns `400`. |
 
 ---
 

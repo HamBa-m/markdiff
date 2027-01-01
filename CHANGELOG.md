@@ -5,7 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Table Import Modal (`.csv`, `.tsv`, `.txt`, `.xlsx`)** (PR #33 — `feat/table-import-modal`): added `backend/table_import.py` (stdlib `csv` with delimiter auto-detection + `openpyxl` read-only `.xlsx` parser with multi-sheet support, `10 MB` cap, and clear `.xls` guidance), `POST /api/tables/parse`, `frontend/js/table_import.js`, and a **`Tbl`** button + drag-and-drop trigger per block. Modal includes separator/sheet selectors, header row & bold-first-column toggles, alignment, decimal rounding, caption, Markdown vs raw LaTeX `\begin{table}` (`booktabs` optional), and live preview.
+- **Smart image paste/drop & clipboard TSV/CSV tables** (PR #32 — `feat/smart-paste`): paste screenshots or drag/drop images directly onto any block; paste TSV/CSV spreadsheet cells directly into Markdown tables (prioritized before clipboard bitmap images); added GFM Markdown table → LaTeX `\begin{tabular}` export in `backend/latex_export.py`.
+- **Crisp offline SVG icons & smooth CSS transitions** (PR #31 — `feat/ui-icons-transitions`): added `frontend/js/icons.js` (Lucide-style 24×24 stroke icons, zero CDN) and unified transition/animation tokens with `prefers-reduced-motion` support.
+- **App-level Undo/Redo snapshot stack** (PR #30 — `feat/undo-redo`): added `frontend/js/undo_redo.js` (`maxDepth: 50`), header `↶`/`↷` buttons, and global `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) covering both structural actions and debounced typing.
+- **Lossless block slicing (`Split`, `Slice`, `Merge↑`)** (PR #29 — `feat/block-slicing`): added `frontend/js/block_slice.js` preserving fenced code blocks, display math, and heading-paragraph attachment with zero `.md` loss.
+- **Pinned `[R]` References (BibTeX) block & `@key` citations** (PR #28 — `feat/references-block`): added `backend/bib.py` and `frontend/js/citations.js`, persisting `references.bib` per project repo with WhatsApp-style `@key` autocomplete, live `(Author, Year)` pills, and self-contained `\begin{thebibliography}` export.
+
 ### Changed
+- **Dependencies:** Added `openpyxl>=3.1.0` to `requirements.txt` for modern Excel (`.xlsx`) table imports (automatically installed in both GitHub Actions CI jobs via `requirements-dev.txt`).
 - **License:** Replaced placeholder `MIT-NC` (non-commercial) text with the exact verbatim [MIT + No Capture License (`MITNC-1.1`)](https://github.com/the-shop/mitnc) (`LicenseRef-MITNC-1.1`) and updated license badges/references in `README.md`, `docs/index.md`, and `docs/_sidebar.md`.
 
 ## [0.4.0] - 2027-01-01
