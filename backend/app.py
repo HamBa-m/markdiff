@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import time
 import uuid
 from pathlib import Path
 
@@ -20,6 +22,12 @@ from backend.latex_export import (
     find_pdflatex,
     list_latex_presets,
 )
+from backend.logging_config import (
+    configure_logging,
+    normalize_log_level,
+    read_log_tail,
+    set_log_level,
+)
 from backend.models import (
     AppSettings,
     Block,
@@ -33,6 +41,7 @@ from backend.models import (
     ExportLatexResponse,
     FigureUploadResponse,
     LatexPresetInfo,
+    LogsResponse,
     ProjectInfo,
     RevertRequest,
     SaveDocumentRequest,
@@ -42,6 +51,8 @@ from backend.models import (
 from backend.projects import ProjectManager
 from backend.settings import SettingsStore
 from backend.storage import PaperStorage, normalize_md_filename
+
+logger = logging.getLogger("markdiff.app")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -157,26 +168,56 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
 def create_app(
     workspace_dir: Path | None = None,
     settings_path: Path | None = None,
+    log_dir: Path | None = None,
 ) -> FastAPI:
     """Create and configure the MarkDiff FastAPI application."""
-    app = FastAPI(title="MarkDiff", version="0.1.0")
-
-    @app.middleware("http")
-    async def disable_static_cache(request, call_next):
-        response = await call_next(request)
-        if request.url.path == "/" or request.url.path.startswith("/static/"):
-            response.headers["Cache-Control"] = "no-store"
-        return response
+    app = FastAPI(title="MarkDiff", version="0.2.0")
 
     settings_store = SettingsStore(settings_path)
     env_workspace = os.environ.get("MARKDIFF_WORKSPACE")
     saved_settings = settings_store.load(default_workspace=str(DEFAULT_WORKSPACE))
+    log_file = configure_logging(level=saved_settings.log_level, log_dir=log_dir)
+
+    @app.middleware("http")
+    async def request_logging_and_no_cache(request, call_next):
+        start = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception(
+                "unhandled error on %s %s", request.method, request.url.path
+            )
+            raise
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        # Skip noisy successful static asset hits; always log API calls and errors.
+        is_static = request.url.path.startswith("/static/")
+        if not is_static or response.status_code >= 400:
+            lvl = logging.WARNING if response.status_code >= 400 else logging.INFO
+            logger.log(
+                lvl,
+                "%s %s -> %d (%.1fms)",
+                request.method,
+                request.url.path,
+                response.status_code,
+                elapsed_ms,
+            )
+        return response
+
     if workspace_dir is not None:
         ws = workspace_dir.resolve()
     elif env_workspace:
         ws = Path(env_workspace).resolve()
     else:
         ws = Path(saved_settings.workspace_dir or DEFAULT_WORKSPACE).resolve()
+
+    logger.info(
+        "MarkDiff started (workspace=%s, log_file=%s, level=%s)",
+        ws,
+        log_file,
+        normalize_log_level(saved_settings.log_level),
+    )
 
     storage = PaperStorage(ws)
     git = WorkspaceGit(ws)
@@ -231,6 +272,7 @@ def create_app(
         preset_id = (
             payload.latex_preset if payload.latex_preset in LATEX_PRESETS else "article"
         )
+        normalized_level = normalize_log_level(payload.log_level)
         updated = payload.model_copy(
             update={
                 "workspace_dir": str(target_ws),
@@ -239,9 +281,14 @@ def create_app(
                 "git_author_email": payload.git_author_email.strip(),
                 "pdflatex_path": payload.pdflatex_path.strip(),
                 "latex_preset": preset_id,
+                "log_level": normalized_level,
             }
         )
         settings_store.save(updated)
+        set_log_level(normalized_level)
+        logger.info(
+            "settings updated (preset=%s, log_level=%s)", preset_id, normalized_level
+        )
         if updated.git_author_name or updated.git_author_email:
             git.set_author(updated.git_author_name, updated.git_author_email)
 
@@ -251,6 +298,15 @@ def create_app(
             detected_pdflatex=find_pdflatex(updated.pdflatex_path),
             latex_presets=[LatexPresetInfo(**p) for p in list_latex_presets()],
             restart_required=target_ws != ws,
+        )
+
+    @app.get("/api/logs", response_model=LogsResponse)
+    def get_logs(tail: int = Query(default=200, ge=1, le=2000)) -> LogsResponse:
+        cur = _current_settings()
+        return LogsResponse(
+            log_file=str(log_file),
+            level=normalize_log_level(cur.log_level),
+            lines=read_log_tail(log_file, tail=tail),
         )
 
     @app.get("/api/files", response_model=list[str])

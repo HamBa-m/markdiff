@@ -7,10 +7,13 @@ Design decision (5B):
 
 from __future__ import annotations
 
+import logging
 import subprocess
 from pathlib import Path
 
 from backend.models import CommitInfo
+
+logger = logging.getLogger("markdiff.git")
 
 
 class GitError(RuntimeError):
@@ -37,6 +40,12 @@ class WorkspaceGit:
         )
         if check and result.returncode != 0:
             stderr = result.stderr.strip() or result.stdout.strip()
+            logger.error(
+                "git %s failed in %s: %s",
+                " ".join(args),
+                self.workspace_dir.name,
+                stderr,
+            )
             raise GitError(f"git {' '.join(args)} failed: {stderr}")
         return result
 
@@ -103,6 +112,12 @@ class WorkspaceGit:
         history = self.log(limit=1)
         if not history:
             raise GitError("Commit succeeded but failed to read commit metadata.")
+        logger.info(
+            "committed %s in %s: %s",
+            history[0].short_hash,
+            self.workspace_dir.name,
+            cleaned_message,
+        )
         return history[0]
 
     def log(self, paths: list[str] | None = None, limit: int = 50) -> list[CommitInfo]:
@@ -178,3 +193,9 @@ class WorkspaceGit:
                 target = self.workspace_dir / rel_path
                 if target.is_file():
                     target.unlink()
+        logger.info(
+            "reverted %s in %s to %s",
+            rel_paths,
+            self.workspace_dir.name,
+            commit_hash[:8],
+        )

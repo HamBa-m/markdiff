@@ -36,6 +36,11 @@ export async function updateSettings(settings) {
   return res.json();
 }
 
+export async function getLogs(tail = 200) {
+  const res = await request(`/api/logs?tail=${encodeURIComponent(tail)}`);
+  return res.json();
+}
+
 export async function listFiles() {
   const res = await request("/api/files");
   return res.json();
