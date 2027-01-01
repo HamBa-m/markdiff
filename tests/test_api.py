@@ -177,6 +177,7 @@ def test_metadata_block_persists_in_sidecar_and_exports_to_latex(
     meta = {
         "title": "Adaptive MARL Bounds",
         "author": "Hamza Ba-mohammed",
+        "email": "hamza.bamohammed@um6p.ma",
         "date": "December 2026",
     }
     saved = client.put(
@@ -195,5 +196,6 @@ def test_metadata_block_persists_in_sidecar_and_exports_to_latex(
     assert tex.status_code == 200
     src = tex.json()["tex_source"]
     assert r"\title{Adaptive MARL Bounds}" in src
-    assert r"\author{Hamza Ba-mohammed}" in src
+    assert r"Hamza Ba-mohammed" in src
+    assert r"\texttt{hamza.bamohammed@um6p.ma}" in src
     assert r"\date{December 2026}" in src

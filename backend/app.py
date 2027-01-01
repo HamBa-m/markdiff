@@ -499,11 +499,13 @@ def create_app(
         doc_author = (
             payload.author or meta.author.strip() or cur.default_author or "Author"
         )
+        doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
             date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
@@ -525,11 +527,13 @@ def create_app(
         doc_author = (
             payload.author or meta.author.strip() or cur.default_author or "Author"
         )
+        doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
             date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
@@ -793,11 +797,13 @@ def create_app(
         doc_author = (
             payload.author or meta.author.strip() or cur.default_author or "Author"
         )
+        doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
             date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=ws,
@@ -827,11 +833,13 @@ def create_app(
         doc_author = (
             payload.author or meta.author.strip() or cur.default_author or "Author"
         )
+        doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
             date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=ws,

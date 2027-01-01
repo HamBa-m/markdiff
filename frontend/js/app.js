@@ -6,7 +6,7 @@ const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
   branch: null,
   filename: null,
-  metadata: { title: "", author: "", date: "" },
+  metadata: { title: "", author: "", email: "", date: "" },
   blocks: [],
   dirty: false,
   history: [],
@@ -137,29 +137,37 @@ function renderEditor() {
         <input id="meta-author-input" type="text" placeholder="Author names" />
       </label>
       <label class="metadata-field">
+        <span>Author Email</span>
+        <input id="meta-email-input" type="email" placeholder="author@university.edu" />
+      </label>
+      <label class="metadata-field">
         <span>Date</span>
-        <input id="meta-date-input" type="text" placeholder="e.g. Dec 2026 (blank = today)" />
+        <input id="meta-date-input" type="text" placeholder="blank = today" />
       </label>
     </div>
   `;
 
   const titleIn = metaFields.querySelector("#meta-title-input");
   const authorIn = metaFields.querySelector("#meta-author-input");
+  const emailIn = metaFields.querySelector("#meta-email-input");
   const dateIn = metaFields.querySelector("#meta-date-input");
   titleIn.value = state.metadata.title || "";
   authorIn.value = state.metadata.author || "";
+  emailIn.value = state.metadata.email || "";
   dateIn.value = state.metadata.date || "";
 
   const onMetaInput = () => {
     state.metadata = {
       title: titleIn.value,
       author: authorIn.value,
+      email: emailIn.value,
       date: dateIn.value,
     };
     scheduleSaveAndDiff();
   };
   titleIn.addEventListener("input", onMetaInput);
   authorIn.addEventListener("input", onMetaInput);
+  emailIn.addEventListener("input", onMetaInput);
   dateIn.addEventListener("input", onMetaInput);
 
   metaCard.append(metaHeader, metaFields);
@@ -371,6 +379,7 @@ async function openDocument(filename, projectId = null) {
   state.metadata = {
     title: doc.metadata?.title || "",
     author: doc.metadata?.author || "",
+    email: doc.metadata?.email || "",
     date: doc.metadata?.date || "",
   };
   state.blocks = doc.blocks;
@@ -604,6 +613,7 @@ els.btnRevert.addEventListener("click", async () => {
         state.metadata = {
           title: doc.metadata?.title || "",
           author: doc.metadata?.author || "",
+          email: doc.metadata?.email || "",
           date: doc.metadata?.date || "",
         };
         state.blocks = doc.blocks;

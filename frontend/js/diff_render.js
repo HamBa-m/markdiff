@@ -204,8 +204,8 @@ export function renderPreviewBlocks(
 ) {
   container.innerHTML = "";
 
-  // Persistent pinned paper header (title, author, date) above block [1].
-  if (metadata && (metadata.title || metadata.author || metadata.date)) {
+  // Persistent pinned paper header (title, author, email, date) above block [1].
+  if (metadata && (metadata.title || metadata.author || metadata.email || metadata.date)) {
     const hero = document.createElement("header");
     hero.className = "preview-metadata-card";
     hero.dataset.blockId = "__metadata__";
@@ -219,6 +219,7 @@ export function renderPreviewBlocks(
     metaRow.className = "paper-hero-meta";
     const parts = [];
     if (metadata.author) parts.push(metadata.author);
+    if (metadata.email) parts.push(metadata.email);
     if (metadata.date) parts.push(metadata.date);
     metaRow.textContent = parts.join("  ·  ") || "Draft";
     hero.appendChild(metaRow);

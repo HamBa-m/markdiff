@@ -198,6 +198,7 @@ export async function exportLatex(
   if (metadata) {
     if (metadata.title) body.title = metadata.title;
     if (metadata.author) body.author = metadata.author;
+    if (metadata.email !== undefined) body.email = metadata.email;
     if (metadata.date !== undefined) body.date = metadata.date;
   }
   const res = await request(`${docBase(filename, projectId)}/export/latex`, {
@@ -213,6 +214,7 @@ export async function exportPdf(filename, blocks, projectId = null, metadata = n
   if (metadata) {
     if (metadata.title) body.title = metadata.title;
     if (metadata.author) body.author = metadata.author;
+    if (metadata.email !== undefined) body.email = metadata.email;
     if (metadata.date !== undefined) body.date = metadata.date;
   }
   const res = await request(`${docBase(filename, projectId)}/export/pdf`, {

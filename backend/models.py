@@ -20,6 +20,7 @@ class DocumentMetadata(BaseModel):
 
     title: str = Field(default="")
     author: str = Field(default="")
+    email: str = Field(default="")
     date: str = Field(default="")
 
 
@@ -133,6 +134,7 @@ class ExportLatexRequest(BaseModel):
 
     title: Optional[str] = None
     author: Optional[str] = None
+    email: Optional[str] = None
     date: Optional[str] = None
     blocks: Optional[list[Block]] = None
 

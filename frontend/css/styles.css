@@ -455,7 +455,7 @@ body {
 
 .metadata-row {
   display: grid;
-  grid-template-columns: 1fr 180px;
+  grid-template-columns: 1fr 1fr 160px;
   gap: 8px;
 }
 
