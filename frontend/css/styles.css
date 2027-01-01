@@ -1503,3 +1503,10 @@ body,
     transition-duration: 0.01ms !important;
   }
 }
+
+.block-card.drag-over {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}

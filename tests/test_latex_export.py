@@ -71,3 +71,25 @@ def test_template_class_auto_detected_from_templates_dir(tmp_path: Path) -> None
     tex = blocks_to_latex(blocks, preset="ieee", workspace_dir=tmp_path)
     assert r"\documentclass[conference]{IEEEtran}" in tex
     assert r"\usepackage[" not in tex or "geometry" not in tex
+
+
+def test_gfm_table_converts_to_latex_tabular() -> None:
+    blocks = [
+        Block(
+            id="t1",
+            title="Results",
+            content=(
+                "| Method | Score | Gain |\n"
+                "| :--- | :---: | ---: |\n"
+                "| Baseline | 0.80 | 0% |\n"
+                "| Ours | **0.91** | +11% |"
+            ),
+        )
+    ]
+    tex = blocks_to_latex(blocks)
+    assert r"\begin{table}[htbp]" in tex
+    assert r"\begin{tabular}{l|c|r}" in tex
+    assert r"Method & Score & Gain \\" in tex
+    assert r"Ours & \textbf{0.91} & +11\% \\" in tex
+    assert r"\end{tabular}" in tex
+    assert r"\end{table}" in tex
