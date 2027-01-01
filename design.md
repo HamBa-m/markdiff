@@ -1,3 +1,5 @@
+> Ps: this file was written manually.
+
 ## Core idea
 a lightweight offline web application that assists researchers while drafting research papers. 
 
@@ -5,7 +7,6 @@ a lightweight offline web application that assists researchers while drafting re
 when I'm writing down a paper draft, it's hard to track changes and remember what was the original text, what was deleted, and what was added. having an interface that tracks everything visually would spare me a lot of time and pain.
 
 ## Features
-
 - uses markdown files to read and write
 - handles scientific notations (LaTeX, Code snippets, etc.)
 - supports importing figures
@@ -22,7 +23,7 @@ when I'm writing down a paper draft, it's hard to track changes and remember wha
     - commit new version
     - go back to an older version (revert)
     - change panel view (R/L <> U/D)
-    - synch/unsynch panels scrolling
+    - sync/unsync panels scrolling
     - save as PDF
     - save as LaTeX draft
 -  track changes and draft versions:
