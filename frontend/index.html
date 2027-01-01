@@ -6,7 +6,7 @@
   <title>MarkDiff — Research Paper Drafting &amp; Diff Tracker</title>
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
   <link rel="stylesheet" href="/static/vendor/hljs/github.min.css" />
-  <link rel="stylesheet" href="/static/css/styles.css" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=2" />
 </head>
 <body>
   <header class="menubar" id="menubar">
@@ -43,10 +43,13 @@
       </div>
 
       <div class="btn-group">
-        <button id="btn-latex-help" class="mb-btn" title="LaTeX math symbols cheat-sheet">&sum; Help</button>
+        <button id="btn-latex-help" class="mb-btn" title="LaTeX math symbols cheat-sheet">
+          <svg class="md-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"/></svg>
+          <span>Help</span>
+        </button>
         <button id="btn-settings" class="mb-btn" title="Open workspace & editor settings">Settings</button>
         <button id="btn-notifications" class="mb-btn notif-bell-btn" title="Notification center" aria-label="Notifications">
-          &#128276;<span id="notif-badge" class="notif-badge hidden">0</span>
+          <svg class="md-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="notif-badge" class="notif-badge hidden">0</span>
         </button>
       </div>
     </nav>
@@ -80,8 +83,12 @@
             <button id="btn-editor-font-inc" class="font-btn" type="button" aria-label="Increase editor font size">A+</button>
           </div>
           <div class="font-control" title="Undo / Redo">
-            <button id="btn-undo" class="font-btn" type="button" aria-label="Undo" disabled>&#x21B6;</button>
-            <button id="btn-redo" class="font-btn" type="button" aria-label="Redo" disabled>&#x21B7;</button>
+            <button id="btn-undo" class="font-btn" type="button" aria-label="Undo" disabled>
+              <svg class="md-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+            </button>
+            <button id="btn-redo" class="font-btn" type="button" aria-label="Redo" disabled>
+              <svg class="md-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+            </button>
           </div>
           <input type="file" id="figure-file-input" accept=".png,.jpg,.jpeg,.gif,.svg,.webp,.pdf" hidden />
           <button id="btn-add-block" class="small-btn">+ Add Block</button>
@@ -117,7 +124,9 @@
     <div class="modal" id="modal-box">
       <div class="modal-header">
         <h2 id="modal-title">Modal</h2>
-        <button id="modal-close" class="icon-btn" aria-label="Close">&times;</button>
+        <button id="modal-close" class="icon-btn" aria-label="Close">
+          <svg class="md-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div class="modal-content" id="modal-content"></div>
       <div class="modal-footer" id="modal-footer"></div>
@@ -127,6 +136,6 @@
   <script src="/static/vendor/katex/katex.min.js"></script>
   <script src="/static/vendor/marked/marked.umd.js"></script>
   <script src="/static/vendor/hljs/highlight.min.js"></script>
-  <script type="module" src="/static/js/app.js?v=4"></script>
+  <script type="module" src="/static/js/app.js?v=5"></script>
 </body>
 </html>

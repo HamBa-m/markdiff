@@ -10,6 +10,7 @@ import {
   makeSlicedTitle,
 } from "./block_slice.js?v=1";
 import { createHistoryStack } from "./undo_redo.js?v=1";
+import { makeIconBtn } from "./icons.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -391,7 +392,7 @@ function renderEditor() {
     const controls = document.createElement("div");
     controls.className = "block-controls";
 
-    const figBtn = makeBtn("Fig", "icon-btn", () => {
+    const figBtn = makeIconBtn("image", "Fig", "icon-btn", () => {
       state.pendingFigureBlockId = block.id;
       els.figureInput.value = "";
       els.figureInput.click();
@@ -434,10 +435,10 @@ function renderEditor() {
       }
     };
 
-    const splitBtn = makeBtn("Split", "icon-btn", doSplitAtCursor);
+    const splitBtn = makeIconBtn("scissors", "Split", "icon-btn", doSplitAtCursor);
     splitBtn.title = "Split block at cursor (Ctrl+Shift+Enter)";
 
-    const sliceBtn = makeBtn("Slice", "icon-btn", () => {
+    const sliceBtn = makeIconBtn("rows", "Slice", "icon-btn", () => {
       const chunks = splitBlockIntoParagraphs(block.content);
       if (chunks.length < 2) {
         showToast("No blank-line paragraph breaks to slice", false, "warning");
@@ -459,7 +460,7 @@ function renderEditor() {
     sliceBtn.title = "Slice block into paragraph blocks on blank lines";
     sliceBtn.disabled = splitBlockIntoParagraphs(block.content).length < 2;
 
-    const mergeUpBtn = makeBtn("Merge↑", "icon-btn", () => {
+    const mergeUpBtn = makeIconBtn("merge", "Merge↑", "icon-btn", () => {
       if (idx === 0) return;
       const prev = state.blocks[idx - 1];
       const joined = [prev.content.trimEnd(), block.content.trimStart()]
@@ -476,7 +477,7 @@ function renderEditor() {
     mergeUpBtn.title = "Merge this block into the block above";
     mergeUpBtn.disabled = idx === 0;
 
-    const upBtn = makeBtn("↑", "icon-btn", () => {
+    const upBtn = makeIconBtn("arrowUp", "", "icon-btn icon-only", () => {
       if (idx === 0) return;
       const [moved] = state.blocks.splice(idx, 1);
       state.blocks.splice(idx - 1, 0, moved);
@@ -485,8 +486,10 @@ function renderEditor() {
       scheduleSaveAndDiff(0);
     });
     upBtn.title = "Move block up";
+    upBtn.setAttribute("aria-label", "Move block up");
+    upBtn.disabled = idx === 0;
 
-    const downBtn = makeBtn("↓", "icon-btn", () => {
+    const downBtn = makeIconBtn("arrowDown", "", "icon-btn icon-only", () => {
       if (idx === state.blocks.length - 1) return;
       const [moved] = state.blocks.splice(idx, 1);
       state.blocks.splice(idx + 1, 0, moved);
@@ -495,14 +498,17 @@ function renderEditor() {
       scheduleSaveAndDiff(0);
     });
     downBtn.title = "Move block down";
+    downBtn.setAttribute("aria-label", "Move block down");
+    downBtn.disabled = idx === state.blocks.length - 1;
 
-    const delBtn = makeBtn("×", "icon-btn danger", () => {
+    const delBtn = makeIconBtn("x", "", "icon-btn icon-only danger", () => {
       state.blocks.splice(idx, 1);
       renderEditor();
       commitHistory("Delete block");
       scheduleSaveAndDiff(0);
     });
     delBtn.title = "Delete block";
+    delBtn.setAttribute("aria-label", "Delete block");
 
     const wcTag = document.createElement("span");
     wcTag.className = "block-word-count";
