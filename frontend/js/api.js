@@ -265,9 +265,9 @@ export async function parseTable(file, { delimiter = null, sheet = null } = {}) 
   if (delimiter) params.set("delimiter", delimiter);
   if (sheet) params.set("sheet", sheet);
   const qs = params.toString() ? `?${params.toString()}` : "";
-  const res = await fetch(`/api/tables/parse${qs}`, {
+  const res = await request(`/api/tables/parse${qs}`, {
     method: "POST",
     body: form,
   });
-  return parseJson(res);
+  return res.json();
 }
