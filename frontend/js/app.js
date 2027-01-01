@@ -33,6 +33,7 @@ const els = {
   previewBody: document.getElementById("preview-body"),
   baselineSelect: document.getElementById("baseline-select"),
   baselineBadge: document.getElementById("baseline-badge"),
+  wordCount: document.getElementById("word-count"),
   diffSummary: document.getElementById("diff-summary"),
   toast: document.getElementById("status-toast"),
   btnNew: document.getElementById("btn-new"),
@@ -167,10 +168,30 @@ function makeBtn(label, className, onClick) {
   return b;
 }
 
+function countWords(text) {
+  if (!text) return 0;
+  // Strip fenced code blocks and image markdown links before counting prose words.
+  const cleaned = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_`~]+/g, " ")
+    .trim();
+  if (!cleaned) return 0;
+  return cleaned.split(/\s+/).length;
+}
+
+function updateTotalWordCount() {
+  const total = state.blocks.reduce((sum, b) => sum + countWords(b.content), 0);
+  if (els.wordCount) {
+    els.wordCount.textContent = `${total} ${total === 1 ? "word" : "words"}`;
+  }
+}
+
 function renderEditor() {
   els.editorBody.innerHTML = "";
   if (!state.filename) {
     els.editorBody.innerHTML = `<div class="empty-state">Create or open a Markdown draft to begin.</div>`;
+    updateTotalWordCount();
     return;
   }
 
@@ -293,7 +314,12 @@ function renderEditor() {
     });
     delBtn.title = "Delete block";
 
-    controls.append(figBtn, upBtn, downBtn, delBtn);
+    const wcTag = document.createElement("span");
+    wcTag.className = "block-word-count";
+    wcTag.textContent = `${countWords(block.content)}w`;
+    wcTag.title = "Words in this block";
+
+    controls.append(wcTag, figBtn, upBtn, downBtn, delBtn);
     header.append(indexTag, titleInput, controls);
 
     const textarea = document.createElement("textarea");
@@ -303,6 +329,8 @@ function renderEditor() {
     textarea.placeholder = "Write Markdown, $LaTeX$ math, $$equations$$, or ```code```...";
     textarea.addEventListener("input", () => {
       block.content = textarea.value;
+      wcTag.textContent = `${countWords(block.content)}w`;
+      updateTotalWordCount();
       autoSize(textarea);
       scheduleSaveAndDiff();
     });
@@ -312,6 +340,7 @@ function renderEditor() {
     // Size AFTER attaching to DOM so scrollHeight reflects actual rendered width.
     autoSize(textarea);
   });
+  updateTotalWordCount();
 }
 
 function autoSize(textarea) {
