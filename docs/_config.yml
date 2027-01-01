@@ -1,7 +1,0 @@
-title: MarkDiff Documentation
-description: Lightweight offline research paper drafting with 4-color visual diff tracking, titled blocks, and isolated Git versioning.
-theme: jekyll-theme-primer
-markdown: kramdown
-kramdown:
-  input: GFM
-  hard_wrap: false
