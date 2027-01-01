@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
+### Added
+- **Structured logging system** (PR #14 — `feat/logging-system`): console + rotating file handler (`logs/markdiff.log`, 5 MB × 3 backups, gitignored) with format `timestamp | LEVEL   | module | message`, request timing middleware (skipping successful `/static/*` hits), Git & `pdflatex` timing/error logging, dynamic `log_level` setting (`DEBUG`/`INFO`/`WARNING`/`ERROR`), `GET /api/logs?tail=200`, and an in-app **View Logs** modal inside **Settings**.
+- **Hardened error handling** (PR #15 — `feat/error-handling`): global FastAPI handlers for `RequestValidationError` (`422`) and unhandled `Exception` (`500`, logging full traceback to `logs/markdiff.log` without leaking raw tracebacks to the client), `FileNotFoundError` & `subprocess.TimeoutExpired` guards in `git_ops.py` (`30s`) and `latex_export.py` (`60s`), chunked upload size caps returning HTTP `413` (`25 MB` figures, `5 MB` templates), **Error Details** modal with **Copy Error** and **View Logs**, `beforeunload` unsaved/failed-save guard, and global `window.error` / `unhandledrejection` hooks.
+- **Playwright E2E UI test suite & full CI** (PR #15 — `feat/error-handling`): added `tests/test_ui_e2e.py` (uses locally installed Chrome offline or bundled Chromium in CI) and a parallel `Playwright E2E UI Tests` job in `.github/workflows/ci.yml`.
+
+### Fixed
+- **Missing-`pdflatex` error visibility** (PR #15 — `feat/error-handling`): lowered the `Error Details` modal threshold in `app.js` from `> 120` to `> 90` characters so single-line missing-`pdflatex` errors open in the persistent modal instead of a disappearing toast.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added
