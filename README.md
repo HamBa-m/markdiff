@@ -5,16 +5,22 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-Lightweight, offline web application for drafting research papers in Markdown with visual 4-color diff tracking, Jupyter-style titled blocks, local Git versioning, scientific notation rendering, figure imports, LaTeX export, and local `pdflatex` PDF compilation.
+Lightweight, **100% offline** web application for drafting research papers in Markdown with visual 4-color diff tracking, Jupyter-style titled blocks, isolated per-draft Git repositories, scientific notation rendering, venue LaTeX/PDF export, and interactive math assistance.
 
 ## Features
-- **Pure Markdown + sidecar manifests:** `.md` files stay untouched; block titles and IDs live in `papers/.markdiff/<name>.json`.
-- **4-color visual diff:** Adjacent delete+insert replacement rendered in **blue** (`edit`), additions in **green** (`add`), deletions in **red** (`delete`), unchanged text in **black** (`legacy`). Math (`$...$`, `$$...$$`) and fenced code blocks are tokenized atomically.
-- **2-panel synchronized workspace:** Block Editor | Live Rendered Diff Preview (toggleable Right/Left ↔ Up/Down) with block-anchor scroll sync.
-- **Isolated Git versioning:** Commit history and reverts run in `papers/.git`, separate from MarkDiff's own source repository.
-- **Offline scientific rendering:** KaTeX (+ fonts), Marked, and Highlight.js are vendored locally under `frontend/vendor/`.
-- **Figures & Export:** Figures saved under `papers/figures/` with relative paths; built-in Markdown → `.tex` converter; PDF compiled via local `pdflatex`.
-- **Dark mode & panel font controls:** Persisted in `localStorage` with independent `A−`/`A+` controls per panel.
+
+- **Project-per-folder Git repositories:** Clicking **New** creates an isolated `papers/<slug>/` folder with its own `.git/`, single `.md` file, `.markdiff/<slug>.json`, `figures/`, and `templates/`. Existing flat drafts remain accessible under **Open**.
+- **Pure Markdown + sidecar manifests:** `.md` files stay completely untouched with zero injected markers. Block titles, IDs, and paper metadata live in `.markdiff/<name>.json`.
+- **Pinned `[0]` Paper Metadata block:** Undeletable header card for **Title**, **Author**, **Author Email**, and **Date** (blank defaults to `\today`), rendered as a centered paper header in **Live Output** and wired directly into LaTeX/PDF export.
+- **4-color visual diff tracking:** Adjacent delete+insert replacements render in **blue** (`edit`, with previous text on hover), additions in **green** (`add`), deletions in **red** (`delete`), and unchanged text in **black** (`legacy`). Inline math (`$...$`), display math (`$$...$$`), and fenced code blocks stay rendered via KaTeX / Highlight.js even inside edited blocks.
+- **2-panel synchronized workspace:** **Draft** (titled block editor with auto-sizing textareas) and **Live Output** (rendered paper & diff), toggleable Right/Left ↔ Up/Down with block-anchor scroll synchronization.
+- **LaTeX math autocomplete & cheat-sheet:** Typing `\` strictly inside `$...$` or `$$...$$` opens a floating autocomplete popup with live KaTeX previews (`↑`/`↓`, `Tab`/`Enter` accepts with cursor inside `{}`, `Esc` dismisses). The menubar **∑ Help** button opens a searchable, categorized cheat-sheet with click-to-insert.
+- **Figures & Venue Templates:** Import images per block (**Fig**) into `figures/` with relative Markdown paths. Upload official venue `.sty`, `.cls`, `.bst`, `.def`, `.clo`, `.bbx`, `.cbx` files via the standalone **Templates** button (drag-and-drop or file picker).
+- **LaTeX & PDF export with venue presets:** Built-in Markdown → `.tex` converter and local `pdflatex` compiler with 10 presets (**Standard Article**, **NeurIPS**, **ICLR**, **ICML**, **IJCAI**, **AAAI**, **ECAI**, **AAMAS**, **ACM**, **IEEE Conference**). Automatically switches to official `.cls` files when placed in `templates/`, otherwise compiles using a venue-proportioned draft layout.
+- **Settings modal:** Persists workspace folder path, default LaTeX/PDF author, Git author name/email, selected venue preset, `pdflatex` path override, auto-save debounce delay, and editor spellcheck toggle in gitignored `.markdiff-settings.json`.
+- **Dark mode & panel font controls:** Persisted in `localStorage` with independent `A−`/`A+` controls (`10px`–`28px`) for both panels and styled blockquotes / inline code pills.
+- **Built-in interactive tutorial:** First run seeds `papers/sample_paper.md` as a 6-block MarkDiff quick-start and typing guide.
+- **Zero CDN dependencies:** KaTeX (+ fonts), Marked, and Highlight.js are vendored locally under `frontend/vendor/`.
 
 ## Installation
 
@@ -65,9 +71,37 @@ python -m venv .venv
 
 > Install [MiKTeX](https://miktex.org/) or TeX Live if you want local `pdflatex` PDF export.
 
+## Built-in Tutorial Draft
+
+On first launch, MarkDiff automatically creates `papers/sample_paper.md` — a 6-block interactive tutorial covering titled blocks, Markdown typing rules, LaTeX math and code snippets, 4-color diff tracking, Git commits/reverts, figure imports, venue templates, and export shortcuts. Edit any word inside it to test live diff tracking right away.
+
+## Workspace Layout
+
+```text
+papers/                       # Configurable via Settings or MARKDIFF_WORKSPACE
+├── <draft_slug>/             # New drafts: isolated Git repo (1 .md per repo)
+│   ├── .git/
+│   ├── <draft_slug>.md       # Pure, untouched Markdown
+│   ├── .markdiff/
+│   │   └── <draft_slug>.json # Block titles, IDs, and paper metadata
+│   ├── figures/              # Draft-scoped imported figures
+│   └── templates/            # Draft-scoped venue .sty / .cls / .bst files
+└── sample_paper.md           # Built-in 6-block tutorial draft
+```
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+S` / `Cmd+S` | Save immediately and refresh diff |
+| `\` (inside `$...$` / `$$...$$`) | Open LaTeX math autocomplete |
+| `↑` / `↓` | Navigate autocomplete suggestions |
+| `Tab` / `Enter` | Insert selected LaTeX command (cursor placed inside `{}`) |
+| `Esc` | Dismiss autocomplete popup |
+
 ## Configuration
 
-Set `MARKDIFF_WORKSPACE` before starting `uvicorn` to use a custom papers directory instead of `./papers`:
+Set `MARKDIFF_WORKSPACE` before starting `uvicorn` to override the default `./papers` directory (or configure it inside the **Settings** modal):
 
 ```bash
 export MARKDIFF_WORKSPACE=/path/to/your/papers
@@ -81,6 +115,15 @@ black --check backend tests
 pytest -v
 for file in frontend/js/*.js; do node --check "$file"; done
 ```
+
+On Windows with `.venv`:
+
+```powershell
+.\.venv\Scripts\black.exe --check backend tests
+.\.venv\Scripts\pytest.exe -v
+```
+
+See [AGENTS.md](AGENTS.md) for architecture notes and [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 
