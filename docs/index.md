@@ -6,6 +6,8 @@
 - **Latest Release:** [v0.4.0](https://github.com/HamBa-m/markdiff/releases/tag/v0.4.0)
 - **License:** [MITNC-1.1](https://github.com/HamBa-m/markdiff/blob/main/LICENSE) (`LicenseRef-MITNC-1.1`)
 
+![MarkDiff Demo](assets/demo.gif)
+
 ## Guides
 
 | Guide | Purpose |
