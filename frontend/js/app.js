@@ -15,6 +15,10 @@ import {
   parseTsvToMarkdownTable,
   extractImageFileFromDataTransfer,
 } from "./paste_helpers.js?v=2";
+import {
+  extractTableFileFromDataTransfer,
+  openTableImportModal,
+} from "./table_import.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -78,6 +82,7 @@ const els = {
   btnRedo: document.getElementById("btn-redo"),
   btnAddBlock: document.getElementById("btn-add-block"),
   figureInput: document.getElementById("figure-file-input"),
+  tableInput: document.getElementById("table-file-input"),
   modalBackdrop: document.getElementById("modal-backdrop"),
   modalTitle: document.getElementById("modal-title"),
   modalContent: document.getElementById("modal-content"),
@@ -403,6 +408,15 @@ function renderEditor() {
     });
     figBtn.title = "Import figure into this block";
 
+    const tblBtn = makeIconBtn("table", "Tbl", "icon-btn", () => {
+      state.pendingTableBlockId = block.id;
+      if (els.tableInput) {
+        els.tableInput.value = "";
+        els.tableInput.click();
+      }
+    });
+    tblBtn.title = "Import CSV / TSV / XLSX table into this block";
+
     const textarea = document.createElement("textarea");
     textarea.className = "block-textarea";
     textarea.spellcheck = state.spellcheck;
@@ -522,6 +536,7 @@ function renderEditor() {
     controls.append(
       wcTag,
       figBtn,
+      tblBtn,
       splitBtn,
       sliceBtn,
       mergeUpBtn,
@@ -616,6 +631,20 @@ function renderEditor() {
 
     card.addEventListener("drop", (e) => {
       card.classList.remove("drag-over");
+      const tableFile = extractTableFileFromDataTransfer(e.dataTransfer);
+      if (tableFile) {
+        e.preventDefault();
+        openTableImportModal({
+          file: tableFile,
+          openModal,
+          closeModal,
+          parseTableFn: api.parseTable,
+          showToast,
+          onInsert: (snippet) =>
+            insertSnippetAtCursor(snippet, "Import table", true),
+        });
+        return;
+      }
       const imgFile = extractImageFileFromDataTransfer(e.dataTransfer);
       if (!imgFile) return;
       e.preventDefault();
@@ -1424,6 +1453,33 @@ els.figureInput.addEventListener("change", async () => {
     state.pendingFigureBlockId = null;
   }
 });
+
+if (els.tableInput) {
+  els.tableInput.addEventListener("change", () => {
+    const file = els.tableInput.files?.[0];
+    const blockId = state.pendingTableBlockId;
+    state.pendingTableBlockId = null;
+    if (!file || !blockId) return;
+    openTableImportModal({
+      file,
+      openModal,
+      closeModal,
+      parseTableFn: api.parseTable,
+      showToast,
+      onInsert: (snippet) => {
+        const block = state.blocks.find((b) => b.id === blockId);
+        if (!block) return;
+        block.content = block.content
+          ? `${block.content.trimEnd()}\n\n${snippet}`
+          : snippet;
+        renderEditor();
+        updateTotalWordCount();
+        commitHistory("Import table");
+        scheduleSaveAndDiff(0);
+      },
+    });
+  });
+}
 
 els.modalClose.addEventListener("click", closeModal);
 els.modalBackdrop.addEventListener("click", (e) => {

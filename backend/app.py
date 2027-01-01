@@ -23,6 +23,7 @@ from backend.latex_export import (
     find_pdflatex,
     list_latex_presets,
 )
+from backend.table_import import parse_table_bytes
 from backend.logging_config import (
     configure_logging,
     normalize_log_level,
@@ -59,6 +60,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 DEFAULT_WORKSPACE = Path(os.environ.get("MARKDIFF_WORKSPACE", BASE_DIR / "papers"))
 MAX_FIGURE_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_TABLE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_TEMPLATE_BYTES = 5 * 1024 * 1024  # 5 MB
 UPLOAD_CHUNK_BYTES = 1024 * 1024  # 1 MB
 
@@ -1013,6 +1015,23 @@ def create_app(
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{pdf_name}"'},
         )
+
+    @app.post("/api/tables/parse")
+    async def parse_uploaded_table(
+        file: UploadFile = File(...),
+        delimiter: str | None = Query(default=None),
+        sheet: str | None = Query(default=None),
+    ) -> dict:
+        data = await _read_upload_bounded(file, MAX_TABLE_BYTES, "table")
+        try:
+            return parse_table_bytes(
+                data,
+                filename=file.filename or "table.csv",
+                delimiter=delimiter,
+                sheet=sheet,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # Serve imported figures from workspace/figures/ at /figures/...
     app.mount(

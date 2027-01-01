@@ -53,7 +53,9 @@ Changes are compared against the selected baseline commit (**Diff vs**, defaults
 
 ## 6. Figures, Venue Templates & Export
 
-- **Figures:** Click **Fig** on any block header to upload an image (up to **25 MB**). It is saved to `figures/` and inserted as `![Caption](figures/file.png)`.
+- **Figures:** Click **Fig** on any block header, paste a screenshot (`Ctrl+V`), or drag-and-drop an image file (up to **25 MB**). It is saved to `figures/` and inserted as `![Caption](figures/file.png)`.
+- **Tables (CSV / TSV / XLSX):** Drag-and-drop a `.csv`, `.tsv`, `.txt`, or `.xlsx` file onto any block (or click **Tbl**) to open the **Table Import Modal** with live preview. Configure separator or Excel sheet, **First row as header**, **Bold first column**, alignment (`l`/`c`/`r`), decimal rounding, optional caption, and output format (**Markdown table** or raw **LaTeX `\begin{table}`** with optional `booktabs`). Pasting TSV/CSV cells from a spreadsheet also converts directly to a Markdown table. (Legacy binary `.xls` files should be saved as `.xlsx` or `.csv`.)
+- **References (`[R]` & `@key`):** Keep BibTeX entries in the pinned **`[R] References (BibTeX)`** card (`references.bib` in each project repo). Type `@` in any block to autocomplete keys, see live `(Author, Year)` pills, and export self-contained `\begin{thebibliography}` PDFs.
 - **Venue Presets (`Settings`):** Pick from 10 presets: `Standard Article`, `NeurIPS`, `ICLR`, `ICML`, `IJCAI`, `AAAI`, `ECAI`, `AAMAS`, `ACM`, and `IEEE Conference`.
 - **Official Venue Templates (`Templates`):** Click **Templates** in the menubar (next to **LaTeX**) to drag-and-drop or select `.sty`, `.cls`, `.bst`, `.def`, `.clo`, `.bbx`, or `.cbx` files (up to **5 MB** each). They are copied into the `pdflatex` temp directory automatically during PDF export. If a preset's `.cls` file isn't present, MarkDiff cleanly compiles using a venue-proportioned draft layout.
 - **Export:** Click **LaTeX** to download a `.tex` script, or **PDF** to compile locally via `pdflatex`.

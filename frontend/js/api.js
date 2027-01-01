@@ -257,3 +257,17 @@ export async function exportPdf(
   });
   return res.blob();
 }
+
+export async function parseTable(file, { delimiter = null, sheet = null } = {}) {
+  const form = new FormData();
+  form.append("file", file);
+  const params = new URLSearchParams();
+  if (delimiter) params.set("delimiter", delimiter);
+  if (sheet) params.set("sheet", sheet);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`/api/tables/parse${qs}`, {
+    method: "POST",
+    body: form,
+  });
+  return parseJson(res);
+}

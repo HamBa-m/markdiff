@@ -19,7 +19,10 @@ Lightweight, **100% offline** web application for drafting research papers in Ma
 - **4-color visual diff tracking:** Adjacent delete+insert replacements render in **blue** (`edit`, with previous text on hover), additions in **green** (`add`), deletions in **red** (`delete`), and unchanged text in **black** (`legacy`). Inline math (`$...$`), display math (`$$...$$`), and fenced code blocks stay rendered via KaTeX / Highlight.js even inside edited blocks.
 - **2-panel synchronized workspace:** **Draft** (titled block editor with auto-sizing textareas and live per-block/total word count) and **Live Output** (rendered paper & diff), toggleable Right/Left ↔ Up/Down with block-anchor scroll synchronization.
 - **LaTeX math autocomplete & cheat-sheet:** Typing `\` strictly inside `$...$` or `$$...$$` opens a floating autocomplete popup with live KaTeX previews (`↑`/`↓`, `Tab`/`Enter` accepts with cursor inside `{}`, `Esc` dismisses). The menubar **∑ Help** button opens a searchable, categorized cheat-sheet with click-to-insert.
-- **Figures & Venue Templates:** Import images per block (**Fig**) into `figures/` with relative Markdown paths. Upload official venue `.sty`, `.cls`, `.bst`, `.def`, `.clo`, `.bbx`, `.cbx` files via the standalone **Templates** button (drag-and-drop or file picker).
+- **Figures, Smart Tables & Venue Templates:** Import images per block (**Fig**, paste screenshot, or drag-and-drop) into `figures/` with relative Markdown paths. Drag-and-drop `.csv`, `.tsv`, `.txt`, or `.xlsx` files (or click **Tbl**) to open the interactive **Table Import Modal** (separator, Excel sheet selector, header/bold-first-column, alignment, decimal rounding, caption, Markdown vs raw LaTeX `tabular` + `booktabs`), or paste spreadsheet TSV/CSV directly. Upload official venue `.sty`, `.cls`, `.bst`, `.def`, `.clo`, `.bbx`, `.cbx` files via the standalone **Templates** button.
+- **Pinned `[R]` References (BibTeX) & `@key` citations:** Keep a paper's BibTeX entries in `references.bib` inside its project repo with WhatsApp-style `@key` autocomplete, live `(Author, Year)` pills, and self-contained `\begin{thebibliography}` LaTeX/PDF export (no external `bibtex` binary required).
+- **Lossless Block Slicing & Undo/Redo:** Slice long sections on blank lines (**Slice**), cut at the cursor (**Split** / `Ctrl+Shift+Enter`), recombine (**Merge↑**), and undo/redo both structural and text edits (`Ctrl+Z` / `Ctrl+Y`, **↶** / **↷**).
+- **Crisp offline SVG icons & smooth transitions:** Lucide-style inline SVG icon set (`frontend/js/icons.js`) and unified CSS transition/animation tokens with `prefers-reduced-motion` support.
 - **LaTeX & PDF export with venue presets:** Built-in Markdown → `.tex` converter and local `pdflatex` compiler with 10 presets (**Standard Article**, **NeurIPS**, **ICLR**, **ICML**, **IJCAI**, **AAAI**, **ECAI**, **AAMAS**, **ACM**, **IEEE Conference**). Automatically switches to official `.cls` files when placed in `templates/`, otherwise compiles using a venue-proportioned draft layout.
 - **Settings modal:** Persists workspace folder path, default LaTeX/PDF author, Git author name/email, selected venue preset, `pdflatex` path override, log level (`DEBUG`/`INFO`/`WARNING`/`ERROR`), auto-save debounce delay, and editor spellcheck toggle in gitignored `.markdiff-settings.json`.
 - **Notification Center & Error Handling:** Menubar **Bell** icon with unread badge and popover history drawer (**All** / **Errors** / **Clear**) paired with bottom-right corner toast cards (sticky errors with **Details**). Logs to console and rotating `logs/markdiff.log` (5 MB × 3 backups, gitignored) with an in-app **Settings → View Logs** viewer. Includes global `422`/`500` JSON handlers, `git`/`pdflatex` timeout guards, chunked upload caps (`25 MB` figures, `5 MB` templates), and a `beforeunload` unsaved-edit guard.
@@ -114,6 +117,10 @@ papers/                       # Configurable via Settings or MARKDIFF_WORKSPACE
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+S` / `Cmd+S` | Save immediately and refresh diff |
+| `Ctrl+Z` / `Cmd+Z` | Undo last edit or block action |
+| `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
+| `Ctrl+Shift+Enter` | Split current block at cursor |
+| `@` (inside prose) | Open citation autocomplete (`@key`) |
 | `\` (inside `$...$` / `$$...$$`) | Open LaTeX math autocomplete |
 | `↑` / `↓` | Navigate autocomplete suggestions |
 | `Tab` / `Enter` | Insert selected LaTeX command (cursor placed inside `{}`) |

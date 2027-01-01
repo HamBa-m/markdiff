@@ -57,7 +57,9 @@ flowchart TB
 | `storage.py` | Lossless plain `.md` + sidecar JSON manifest persistence, figure/template filename sanitization, and directory auto-creation. |
 | `git_ops.py` | Thin `git` CLI wrapper operating strictly inside each paper's `.git` directory (`commit`, `log`, `show`, `revert`, `current_branch`, `set_author`), with `FileNotFoundError` and `30s` timeout guards. |
 | `diff_engine.py` | Token-level diff using `difflib.SequenceMatcher` with atomic tokens for fenced code blocks, display math (`$$...$$`), and inline math (`$...$`). Emits `legacy`, `add`, `delete`, and `edit` (adjacent delete+insert replacement). |
-| `latex_export.py` | Deterministic Markdown → `.tex` converter, 10 built-in venue presets (`article`, `neurips`, `iclr`, `icml`, `ijcai`, `aaai`, `ecai`, `aamas`, `acm`, `ieee`), `templates/` `.cls` auto-detection, and local `pdflatex` compilation with `60s` timeout. |
+| `latex_export.py` | Deterministic Markdown → `.tex` converter (including GFM tables → `\begin{tabular}` and `@key` → `\cite{key}` + `\begin{thebibliography}`), 10 built-in venue presets (`article`, `neurips`, `iclr`, `icml`, `ijcai`, `aaai`, `ecai`, `aamas`, `acm`, `ieee`), `templates/` `.cls` auto-detection, and local `pdflatex` compilation with `60s` timeout. |
+| `bib.py` | Brace-aware BibTeX parser, `@key` extractor/replacer (skips emails, code, and math), and built-in `\begin{thebibliography}` generator. |
+| `table_import.py` | Parses uploaded `.csv`, `.tsv`, `.txt` (stdlib `csv` + delimiter auto-detect) and `.xlsx` (`openpyxl` read-only, multi-sheet) into normalized rows for the Table Import Modal. |
 | `settings.py` | JSON persistence for `AppSettings` in gitignored `.markdiff-settings.json`. |
 | `logging_config.py` | Configures the `markdiff` logger with console + rotating file (`logs/markdiff.log`, 5 MB × 3 backups), runtime level updates, and safe tail reading. |
 
@@ -73,6 +75,12 @@ flowchart TB
 | `js/scroll_sync.js` | Block-anchor proportional scroll synchronization using `getBoundingClientRect()` relative to each scroll container with feedback-loop locking and top/bottom edge snapping. |
 | `js/latex_helper.js` | Offline LaTeX autocomplete (`\` strictly inside `$...$` / `$$...$$` with live KaTeX previews) and searchable `∑ Help` cheat-sheet modal. |
 | `js/notifications.js` | Notification Center: menubar Bell icon + unread badge, popover history drawer (**All** / **Errors** / **Clear**), and bottom-right corner toast stack. |
+| `js/citations.js` | Client-side BibTeX parser, live `(Author, Year)` citation pills, and WhatsApp-style `@key` autocomplete. |
+| `js/block_slice.js` | Pure lossless block slicing (`Split`, `Slice`, `Merge↑`) preserving code fences, display math, and headings. |
+| `js/undo_redo.js` | Bounded snapshot Undo/Redo stack (`maxDepth: 50`) for structural actions and grouped edits. |
+| `js/icons.js` | Lightweight, 100% offline Lucide-style inline SVG icon set. |
+| `js/paste_helpers.js` | Clipboard TSV/CSV → Markdown table converter and pasted/dropped image extractor. |
+| `js/table_import.js` | Interactive Table Import Modal (`.csv`/`.tsv`/`.txt`/`.xlsx`) with live Markdown / LaTeX preview. |
 | `vendor/` | Locally bundled offline assets (KaTeX + fonts, Marked, Highlight.js). Zero CDN requests. |
 
 ## Sidecar Manifest Format
