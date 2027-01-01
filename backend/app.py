@@ -104,9 +104,13 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
                 "Welcome to **MarkDiff** — an offline drafting workspace for research "
                 "papers with visual diff tracking and local Git versioning.\n\n"
                 "- Each card on the left is a **titled block** representing one core idea.\n"
-                "- Use **+ Add Block**, **↑ / ↓** to reorder, and **×** to remove blocks.\n"
+                "- Use **+ Add Block**, **↑ / ↓** to reorder, **Split** (`Ctrl+Shift+Enter`) "
+                "to cut at the cursor, **Slice** to split on blank lines, **Merge↑** to "
+                "recombine, and **×** to remove blocks.\n"
+                "- Press **`Ctrl+Z` / `Ctrl+Y`** (or **↶ / ↷**) to undo/redo both "
+                "structural actions and typing edits.\n"
                 "- Your `.md` file stays completely clean; block titles live in "
-                "`.markdiff/<name>.json`."
+                "`.markdiff/<name>.json` and are never printed in the PDF."
             ),
         ),
         Block(
@@ -131,7 +135,9 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
             content=(
                 "## Scientific Notation & Code\n\n"
                 "Wrap inline math in single dollars like "
-                "$O(\\sqrt{T \\log T})$, or display equations in double dollars:\n\n"
+                "$O(\\sqrt{T \\log T})$, or display equations in double dollars. "
+                "Type `\\` inside `$...$` / `$$...$$` for live LaTeX autocomplete, "
+                "or click **∑ Help** in the menubar for the searchable cheat-sheet.\n\n"
                 "$$\n"
                 "J(\\theta) = \\mathbb{E}_{\\tau \\sim \\pi_\\theta}"
                 "\\left[ \\sum_{t=0}^{H} \\gamma^t r_t(s_t, a_t) \\right]\n"
@@ -162,11 +168,20 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
         ),
         Block(
             id="tut00005",
-            title="Figures, Venue Templates & Export",
+            title="Figures, Tables, References & Export",
             content=(
-                "## Figures, Templates & Export\n\n"
-                "- **Figures:** Click **Fig** on any block header to import an image "
-                "into `figures/`. MarkDiff inserts `![Caption](figures/file.png)`.\n"
+                "## Figures, Tables, References & Export\n\n"
+                "- **Figures:** Click **Fig**, paste a screenshot (`Ctrl+V`), or "
+                "drag-and-drop an image onto any block (`figures/`).\n"
+                "- **Tables:** Drag-and-drop a `.csv`, `.tsv`, `.txt`, or `.xlsx` file "
+                "(or click **Tbl**) to open the **Table Import Modal** with separator, "
+                "sheet, header, bold-first-column, decimal rounding, **max/min row or "
+                "column highlighting** (bold or blue/red), caption, and Markdown vs "
+                "LaTeX preview. Pasting TSV/CSV cells also converts directly.\n"
+                "- **References (`[R]`):** Add BibTeX entries in the pinned **`[R]`** "
+                "card at the bottom (`references.bib`). Type `@` in prose for "
+                "autocomplete and live `(Author, Year)` pills — exports cleanly via "
+                "built-in `\\begin{thebibliography}`.\n"
                 "- **Templates:** Click **Templates** in the menubar to drag-and-drop "
                 "official `.sty`, `.cls`, or `.bst` venue files into `templates/`.\n"
                 "- **LaTeX / PDF:** Choose a preset in **Settings** (`article`, "
@@ -185,7 +200,9 @@ def _seed_sample_paper(storage: PaperStorage, git: WorkspaceGit) -> None:
                 "- **Open** switches between draft repositories and legacy flat drafts.\n"
                 "- Toggle **View: R/L** (side-by-side vs stacked), **Sync: ON/OFF**, "
                 "**Dark / Light**, and per-panel **A- / A+** font controls.\n"
-                "- Press `Ctrl+S` anytime to save and refresh the diff immediately."
+                "- Press `Ctrl+S` to save, `Ctrl+Z` / `Ctrl+Y` to undo/redo, "
+                "`Ctrl+Shift+Enter` to split a block at cursor, and click the "
+                "**Bell** icon to inspect notifications and logs."
             ),
         ),
     ]
