@@ -3,7 +3,7 @@
 [![CI](https://github.com/HamBa-m/markdiff/actions/workflows/ci.yml/badge.svg)](https://github.com/HamBa-m/markdiff/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/HamBa-m/markdiff?color=blue)](https://github.com/HamBa-m/markdiff/releases/latest)
 [![Docs](https://img.shields.io/badge/docs-hambam.top%2Fmarkdiff-2563eb.svg)](https://hambam.top/markdiff/)
-[![License: MIT-NC](https://img.shields.io/badge/License-MIT--NC-blue.svg)](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
@@ -169,4 +169,4 @@ pytest tests/test_ui_e2e.py -v
 
 ## License
 
-Licensed under the [MIT Non-Commercial License (MIT-NC)](LICENSE) — Copyright (c) 2026 Hamza Ba-mohammed.
+Licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE) (`LicenseRef-MITNC-1.1`, [the-shop/mitnc](https://github.com/the-shop/mitnc)) — Copyright (c) 2026 Hamza Ba-mohammed.

@@ -9,4 +9,4 @@
   - [GitHub Repository](https://github.com/HamBa-m/markdiff)
   - [Releases (v0.4.0)](https://github.com/HamBa-m/markdiff/releases/tag/v0.4.0)
   - [Changelog](https://github.com/HamBa-m/markdiff/blob/main/CHANGELOG.md)
-  - [License (MIT-NC)](https://github.com/HamBa-m/markdiff/blob/main/LICENSE)
+  - [License (MITNC-1.1)](https://github.com/HamBa-m/markdiff/blob/main/LICENSE)

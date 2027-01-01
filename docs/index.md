@@ -4,7 +4,7 @@
 
 - **Repository:** [github.com/HamBa-m/markdiff](https://github.com/HamBa-m/markdiff)
 - **Latest Release:** [v0.4.0](https://github.com/HamBa-m/markdiff/releases/tag/v0.4.0)
-- **License:** [MIT-NC](https://github.com/HamBa-m/markdiff/blob/main/LICENSE)
+- **License:** [MITNC-1.1](https://github.com/HamBa-m/markdiff/blob/main/LICENSE) (`LicenseRef-MITNC-1.1`)
 
 ## Guides
 

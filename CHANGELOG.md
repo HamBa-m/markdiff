@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **License:** Replaced placeholder `MIT-NC` (non-commercial) text with the exact verbatim [MIT + No Capture License (`MITNC-1.1`)](https://github.com/the-shop/mitnc) (`LicenseRef-MITNC-1.1`) and updated license badges/references in `README.md`, `docs/index.md`, and `docs/_sidebar.md`.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added
