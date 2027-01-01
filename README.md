@@ -71,6 +71,10 @@ python -m venv .venv
 
 > Install [MiKTeX](https://miktex.org/) or TeX Live if you want local `pdflatex` PDF export.
 
+## Built-in Tutorial Draft
+
+On first launch, MarkDiff automatically creates `papers/sample_paper.md` — a 6-block interactive tutorial covering titled blocks, Markdown typing rules, LaTeX math and code snippets, 4-color diff tracking, Git commits/reverts, figure imports, venue templates, and export shortcuts. Edit any word inside it to test live diff tracking right away.
+
 ## Workspace Layout
 
 ```text
