@@ -4,6 +4,11 @@ import { createScrollSync } from "./scroll_sync.js?v=2";
 import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
 import { createNotificationCenter } from "./notifications.js?v=1";
 import { attachCitationAutocomplete, parseBibtexClient } from "./citations.js?v=1";
+import {
+  splitBlockIntoParagraphs,
+  splitBlockAtCursor,
+  makeSlicedTitle,
+} from "./block_slice.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -307,6 +312,81 @@ function renderEditor() {
     });
     figBtn.title = "Import figure into this block";
 
+    const textarea = document.createElement("textarea");
+    textarea.className = "block-textarea";
+    textarea.spellcheck = state.spellcheck;
+    textarea.value = block.content;
+    textarea.placeholder = "Write Markdown, $LaTeX$ math, $$equations$$, or ```code```...";
+
+    const doSplitAtCursor = () => {
+      const parts = splitBlockAtCursor(textarea.value, textarea.selectionStart);
+      if (!parts) {
+        showToast("Place cursor between text to split block", false, "warning");
+        return;
+      }
+      const [left, right] = parts;
+      const baseTitle = block.title;
+      const newBlock = {
+        id: randomId(),
+        title: makeSlicedTitle(baseTitle, 1, 2),
+        content: right,
+      };
+      block.title = makeSlicedTitle(baseTitle, 0, 2);
+      block.content = left;
+      state.blocks.splice(idx + 1, 0, newBlock);
+      renderEditor();
+      updateTotalWordCount();
+      scheduleSaveAndDiff(0);
+      showToast("Split into 2 blocks");
+      const nextCard = els.editorBody.querySelector(
+        `.block-card[data-block-id="${newBlock.id}"] textarea`
+      );
+      if (nextCard) {
+        nextCard.focus();
+        nextCard.setSelectionRange(0, 0);
+      }
+    };
+
+    const splitBtn = makeBtn("Split", "icon-btn", doSplitAtCursor);
+    splitBtn.title = "Split block at cursor (Ctrl+Shift+Enter)";
+
+    const sliceBtn = makeBtn("Slice", "icon-btn", () => {
+      const chunks = splitBlockIntoParagraphs(block.content);
+      if (chunks.length < 2) {
+        showToast("No blank-line paragraph breaks to slice", false, "warning");
+        return;
+      }
+      const baseTitle = block.title;
+      const newBlocks = chunks.map((chunk, i) => ({
+        id: i === 0 ? block.id : randomId(),
+        title: makeSlicedTitle(baseTitle, i, chunks.length),
+        content: chunk,
+      }));
+      state.blocks.splice(idx, 1, ...newBlocks);
+      renderEditor();
+      updateTotalWordCount();
+      scheduleSaveAndDiff(0);
+      showToast(`Sliced into ${chunks.length} blocks`);
+    });
+    sliceBtn.title = "Slice block into paragraph blocks on blank lines";
+    sliceBtn.disabled = splitBlockIntoParagraphs(block.content).length < 2;
+
+    const mergeUpBtn = makeBtn("Merge↑", "icon-btn", () => {
+      if (idx === 0) return;
+      const prev = state.blocks[idx - 1];
+      const joined = [prev.content.trimEnd(), block.content.trimStart()]
+        .filter((part) => part.length > 0)
+        .join("\n\n");
+      prev.content = joined;
+      state.blocks.splice(idx, 1);
+      renderEditor();
+      updateTotalWordCount();
+      scheduleSaveAndDiff(0);
+      showToast("Merged with previous block");
+    });
+    mergeUpBtn.title = "Merge this block into the block above";
+    mergeUpBtn.disabled = idx === 0;
+
     const upBtn = makeBtn("↑", "icon-btn", () => {
       if (idx === 0) return;
       const [moved] = state.blocks.splice(idx, 1);
@@ -337,20 +417,31 @@ function renderEditor() {
     wcTag.textContent = `${countWords(block.content)}w`;
     wcTag.title = "Words in this block";
 
-    controls.append(wcTag, figBtn, upBtn, downBtn, delBtn);
+    controls.append(
+      wcTag,
+      figBtn,
+      splitBtn,
+      sliceBtn,
+      mergeUpBtn,
+      upBtn,
+      downBtn,
+      delBtn
+    );
     header.append(indexTag, titleInput, controls);
 
-    const textarea = document.createElement("textarea");
-    textarea.className = "block-textarea";
-    textarea.spellcheck = state.spellcheck;
-    textarea.value = block.content;
-    textarea.placeholder = "Write Markdown, $LaTeX$ math, $$equations$$, or ```code```...";
     textarea.addEventListener("input", () => {
       block.content = textarea.value;
       wcTag.textContent = `${countWords(block.content)}w`;
+      sliceBtn.disabled = splitBlockIntoParagraphs(block.content).length < 2;
       updateTotalWordCount();
       autoSize(textarea);
       scheduleSaveAndDiff();
+    });
+    textarea.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Enter") {
+        e.preventDefault();
+        doSplitAtCursor();
+      }
     });
 
     card.append(header, textarea);
