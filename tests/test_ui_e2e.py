@@ -152,6 +152,21 @@ def test_ui_core_flows_logs_and_error_modal(tmp_path: Path) -> None:
             first_ta = page.locator(".block-textarea").first
             assert r"$\undefinedcmd$" in first_ta.input_value()
 
+            # 7c. Table Import Modal via Tbl button + CSV upload
+            csv_path = tmp_path / "results.csv"
+            csv_path.write_text(
+                "Method,Score\nBaseline,0.80\nOurs,0.91\n", encoding="utf-8"
+            )
+            with page.expect_file_chooser() as fc_info:
+                page.locator(".block-card").nth(1).get_by_role(
+                    "button", name="Tbl"
+                ).click()
+            fc_info.value.set_files(str(csv_path))
+            page.wait_for_selector(".table-import-modal", timeout=10000)
+            assert "results.csv" in page.inner_text(".table-import-info")
+            page.click("#btn-insert-table")
+            assert "| Method | Score |" in first_ta.input_value()
+
             # 8. Broken LaTeX -> PDF click opens red Error Details modal
             page.click("#btn-export-pdf")
             page.wait_for_selector("pre.error-detail-box", timeout=20000)

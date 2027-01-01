@@ -415,5 +415,5 @@ export async function openTableImportModal({
     }
   });
 
-  openModal("Import Table", container, [cancelBtn, insertBtn]);
+  openModal("Import Table", [container], [cancelBtn, insertBtn]);
 }
