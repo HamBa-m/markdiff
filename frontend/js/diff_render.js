@@ -117,17 +117,24 @@ function renderCodeBlockHtml(rawFence, kind = "legacy", titleAttr = "") {
   return `<div class="diff-${kind}-block"${titleAttr}>${pre}</div>`;
 }
 
-function extractMathAndCode(rawText, stash) {
+function extractMathAndCode(rawText, stash, kind = "legacy", titleAttr = "") {
+  const wrapHtml = (html, isBlock = false) => {
+    if (kind === "legacy") return html;
+    return isBlock
+      ? `<div class="diff-${kind}-block"${titleAttr}>${html}</div>`
+      : `<span class="diff-${kind}"${titleAttr}>${html}</span>`;
+  };
+
   let text = rawText.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (full) => {
-    return stash(renderCodeBlockHtml(full, "legacy", ""));
+    return stash(renderCodeBlockHtml(full, kind, titleAttr));
   });
 
   text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
-    return stash(renderKatexSafe(math.trim(), true));
+    return stash(wrapHtml(renderKatexSafe(math.trim(), true), true));
   });
 
   text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (_, math) => {
-    return stash(renderKatexSafe(math, false));
+    return stash(wrapHtml(renderKatexSafe(math, false), false));
   });
 
   return text;
@@ -172,9 +179,23 @@ function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
     if (span.kind === "legacy") {
       // Backend merges adjacent legacy tokens, so legacy prose spans may contain
       // inline/display math or fenced code blocks — extract them before marked.
-      md += extractMathAndCode(span.text, stash);
+      md += extractMathAndCode(span.text, stash, "legacy", "");
     } else {
-      md += wrapProseWithSpan(span.text, span.kind, titleAttr);
+      // Added/deleted/edited opcode chunks can also bundle leading whitespace + math/code.
+      // Extract math/code first with their diff highlight wrapper, then wrap remaining prose.
+      const withPlaceholders = extractMathAndCode(
+        span.text,
+        stash,
+        span.kind,
+        titleAttr
+      );
+      md += withPlaceholders
+        .split(/(MARKDIFFPH\d+ENDPH)/)
+        .map((chunk) => {
+          if (/^MARKDIFFPH\d+ENDPH$/.test(chunk)) return chunk;
+          return wrapProseWithSpan(chunk, span.kind, titleAttr);
+        })
+        .join("");
     }
   }
 
