@@ -1,0 +1,101 @@
+# Architecture
+
+This document describes how **MarkDiff** is structured internally and why key design choices were made.
+
+## System Overview
+
+```mermaid
+flowchart TB
+  subgraph Browser["Browser UI (Zero-Build Vanilla ES Modules)"]
+    MB["Sticky Menubar<br/>(New, Open, Save As, Delete, Commit, Revert,<br/>View, Sync, Theme, PDF, LaTeX, Templates, ∑ Help, Settings)"]
+    ED["Draft Panel<br/>(Pinned [0] Metadata + Titled Blocks + LaTeX Autocomplete)"]
+    PR["Live Output Panel<br/>(KaTeX + Marked + Highlight.js + 4-Color Diff)"]
+    SS["scroll_sync.js<br/>(getBoundingClientRect Block-Anchor Sync)"]
+    ED <--> SS
+    PR <--> SS
+  end
+
+  subgraph Backend["FastAPI Server (backend/)"]
+    APP["app.py<br/>(REST API, middleware, static serving)"]
+    PM["projects.py<br/>(Project-per-folder manager)"]
+    ST["storage.py<br/>(.md + .markdiff/*.json + figures/ + templates/)"]
+    GO["git_ops.py<br/>(Isolated git CLI wrapper)"]
+    DE["diff_engine.py<br/>(Atomic token 4-state diff)"]
+    LX["latex_export.py<br/>(Markdown → .tex + local pdflatex)"]
+    SET["settings.py<br/>(.markdiff-settings.json)"]
+    LOG["logging_config.py<br/>(Console + rotating logs/markdiff.log)"]
+  end
+
+  subgraph Disk["Local Filesystem (100% Offline)"]
+    WS["papers/&lt;slug&gt;/<br/>(.git/, &lt;slug&gt;.md, .markdiff/, figures/, templates/)"]
+    CFG[".markdiff-settings.json"]
+    LF["logs/markdiff.log"]
+    VN["frontend/vendor/<br/>(KaTeX + fonts, Marked, Highlight.js)"]
+  end
+
+  Browser -->|REST /api/...| APP
+  APP --> PM --> ST
+  PM --> GO
+  APP --> DE
+  APP --> LX
+  APP --> SET --> CFG
+  APP --> LOG --> LF
+  ST <--> WS
+  GO <--> WS
+  Browser -->|offline static| VN
+```
+
+## Module Map
+
+### Backend (`backend/`)
+| Module | Responsibility |
+| --- | --- |
+| `app.py` | FastAPI app factory (`create_app`), request-logging & `Cache-Control: no-store` middleware, global `422`/`500` JSON exception handlers, chunked upload size enforcement (`25 MB` figures, `5 MB` templates), sample tutorial seeding, and static file mounting. |
+| `models.py` | Pydantic schemas for blocks, metadata, documents, projects, commits, diff spans, settings, logs, and exports. |
+| `projects.py` | `ProjectManager` managing isolated `<workspace>/<slug>/` directories (each with its own `.git/`, single `.md` file, `.markdiff/<slug>.json`, `figures/`, and `templates/`). |
+| `storage.py` | Lossless plain `.md` + sidecar JSON manifest persistence, figure/template filename sanitization, and directory auto-creation. |
+| `git_ops.py` | Thin `git` CLI wrapper operating strictly inside each paper's `.git` directory (`commit`, `log`, `show`, `revert`, `current_branch`, `set_author`), with `FileNotFoundError` and `30s` timeout guards. |
+| `diff_engine.py` | Token-level diff using `difflib.SequenceMatcher` with atomic tokens for fenced code blocks, display math (`$$...$$`), and inline math (`$...$`). Emits `legacy`, `add`, `delete`, and `edit` (adjacent delete+insert replacement). |
+| `latex_export.py` | Deterministic Markdown → `.tex` converter, 10 built-in venue presets (`article`, `neurips`, `iclr`, `icml`, `ijcai`, `aaai`, `ecai`, `aamas`, `acm`, `ieee`), `templates/` `.cls` auto-detection, and local `pdflatex` compilation with `60s` timeout. |
+| `settings.py` | JSON persistence for `AppSettings` in gitignored `.markdiff-settings.json`. |
+| `logging_config.py` | Configures the `markdiff` logger with console + rotating file (`logs/markdiff.log`, 5 MB × 3 backups), runtime level updates, and safe tail reading. |
+
+### Frontend (`frontend/`)
+| File | Responsibility |
+| --- | --- |
+| `index.html` | Sticky top menubar, diff legend/baseline strip, 2-panel workspace, and generic modal overlay. |
+| `css/styles.css` | Light & dark theme CSS tokens, responsive `R/L ↔ U/D` layouts, 4-color diff styling, metadata hero, cheat-sheet grid, log viewer, and error detail box. |
+| `js/api.js` | Fetch API client targeting either `/api/projects/{id}/...` or legacy `/api/files/{filename}/...`. |
+| `js/app.js` | UI state controller, pinned `[0]` metadata card, auto-sizing block editor, modals, Settings, Templates dropzone, `Error Details` modal, `beforeunload` guard, and global error hooks. |
+| `js/diff_render.js` | Renders Markdown (`marked`), math (`KaTeX`), and code (`highlight.js`) while preserving diff highlight spans — extracting math/code from all prose span kinds (`legacy`, `add`, `delete`, `edit`) before calling `marked`. |
+| `js/scroll_sync.js` | Block-anchor proportional scroll synchronization using `getBoundingClientRect()` relative to each scroll container with feedback-loop locking and top/bottom edge snapping. |
+| `js/latex_helper.js` | Offline LaTeX autocomplete (`\` strictly inside `$...$` / `$$...$$` with live KaTeX previews) and searchable `∑ Help` cheat-sheet modal. |
+| `vendor/` | Locally bundled offline assets (KaTeX + fonts, Marked, Highlight.js). Zero CDN requests. |
+
+## Sidecar Manifest Format
+
+Plain `.md` files contain **zero** MarkDiff markers or frontmatter. Structural metadata lives in `.markdiff/<stem>.json`:
+
+```json
+{
+  "version": 1,
+  "file": "neurips_2026.md",
+  "separator": "\n\n",
+  "metadata": {
+    "title": "Adaptive Policy Bounds",
+    "author": "Hamza Ba-mohammed",
+    "email": "hamza.bamohammed@um6p.ma",
+    "date": "December 2026"
+  },
+  "blocks": [
+    {
+      "id": "a1b2c3d4",
+      "title": "Abstract: Problem & Contribution",
+      "char_length": 182,
+      "line_count": 3
+    }
+  ]
+}
+```
+
+On load, `storage.py` slices by exact `char_length` offsets when the file matches, and falls back to `line_count` slicing if the `.md` file was edited externally.
