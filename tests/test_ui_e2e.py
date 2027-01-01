@@ -117,6 +117,8 @@ def test_ui_core_flows_logs_and_error_modal(tmp_path: Path) -> None:
 
             # 7. Broken LaTeX -> PDF click opens red Error Details modal
             page.fill(".block-textarea", r"Test $\undefinedcmd$")
+            assert page.inner_text("#word-count") == "2 words"
+            assert page.inner_text(".block-word-count") == "2w"
             page.wait_for_timeout(500)  # let auto-save run
             page.click("#btn-export-pdf")
             page.wait_for_selector("pre.error-detail-box", timeout=20000)
