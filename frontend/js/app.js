@@ -11,6 +11,10 @@ import {
 } from "./block_slice.js?v=1";
 import { createHistoryStack } from "./undo_redo.js?v=1";
 import { makeIconBtn } from "./icons.js?v=1";
+import {
+  parseTsvToMarkdownTable,
+  extractImageFileFromDataTransfer,
+} from "./paste_helpers.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -541,6 +545,79 @@ function renderEditor() {
         e.preventDefault();
         doSplitAtCursor();
       }
+    });
+
+    const insertSnippetAtCursor = (snippet, label = "Insert", padBlocks = false) => {
+      const start = textarea.selectionStart ?? textarea.value.length;
+      const end = textarea.selectionEnd ?? start;
+      const before = textarea.value.slice(0, start);
+      const after = textarea.value.slice(end);
+      let insertion = snippet;
+      if (padBlocks) {
+        const prefix = before.length && !before.endsWith("\n\n")
+          ? (before.endsWith("\n") ? "\n" : "\n\n")
+          : "";
+        const suffix = after.length && !after.startsWith("\n\n")
+          ? (after.startsWith("\n") ? "\n" : "\n\n")
+          : "";
+        insertion = `${prefix}${snippet}${suffix}`;
+      }
+      const nextValue = `${before}${insertion}${after}`;
+      textarea.value = nextValue;
+      block.content = nextValue;
+      const nextCursor = before.length + insertion.length;
+      textarea.setSelectionRange(nextCursor, nextCursor);
+      wcTag.textContent = `${countWords(block.content)}w`;
+      sliceBtn.disabled = splitBlockIntoParagraphs(block.content).length < 2;
+      updateTotalWordCount();
+      autoSize(textarea);
+      commitHistory(label);
+      scheduleSaveAndDiff(0);
+    };
+
+    const handleImageTransfer = async (file) => {
+      try {
+        const res = await api.uploadFigure(file, state.projectId);
+        insertSnippetAtCursor(res.markdown_snippet, "Insert figure", true);
+        showToast(`Imported ${res.relative_path}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    textarea.addEventListener("paste", (e) => {
+      const imgFile = extractImageFileFromDataTransfer(e.clipboardData);
+      if (imgFile) {
+        e.preventDefault();
+        handleImageTransfer(imgFile);
+        return;
+      }
+      const plain = e.clipboardData?.getData("text/plain") || "";
+      const mdTable = parseTsvToMarkdownTable(plain);
+      if (mdTable) {
+        e.preventDefault();
+        insertSnippetAtCursor(mdTable, "Paste table", true);
+        showToast("Converted spreadsheet cells to Markdown table");
+      }
+    });
+
+    card.addEventListener("dragover", (e) => {
+      if (!e.dataTransfer?.types?.includes("Files")) return;
+      e.preventDefault();
+      card.classList.add("drag-over");
+    });
+
+    card.addEventListener("dragleave", (e) => {
+      if (e.relatedTarget && card.contains(e.relatedTarget)) return;
+      card.classList.remove("drag-over");
+    });
+
+    card.addEventListener("drop", (e) => {
+      card.classList.remove("drag-over");
+      const imgFile = extractImageFileFromDataTransfer(e.dataTransfer);
+      if (!imgFile) return;
+      e.preventDefault();
+      handleImageTransfer(imgFile);
     });
 
     card.append(header, textarea);

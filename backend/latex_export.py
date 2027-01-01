@@ -294,6 +294,65 @@ def convert_block_body(content: str, valid_cite_keys: set[str] | None = None) ->
             i += 1
             continue
 
+        # GFM Markdown table (header row + separator row `| --- | --- |` + body rows).
+        if (
+            stripped.startswith("|")
+            and stripped.endswith("|")
+            and i + 1 < len(lines)
+            and re.match(r"^\|(?:\s*:?-{3,}:?\s*\|)+\s*$", lines[i + 1].strip())
+        ):
+            close_lists()
+
+            def _split_row(row_line: str) -> list[str]:
+                inner = row_line.strip().strip("|")
+                parts = re.split(r"(?<!\\)\|", inner)
+                return [p.replace(r"\|", "|").strip() for p in parts]
+
+            header_cells = _split_row(stripped)
+            sep_cells = _split_row(lines[i + 1])
+            alignments: list[str] = []
+            for cell in sep_cells:
+                if cell.startswith(":") and cell.endswith(":"):
+                    alignments.append("c")
+                elif cell.endswith(":"):
+                    alignments.append("r")
+                else:
+                    alignments.append("l")
+            ncols = max(len(header_cells), len(alignments))
+            while len(alignments) < ncols:
+                alignments.append("l")
+            while len(header_cells) < ncols:
+                header_cells.append("")
+
+            col_spec = "|".join(alignments)
+            out.append(r"\begin{table}[htbp]")
+            out.append(r"  \centering")
+            out.append(rf"  \begin{{tabular}}{{{col_spec}}}")
+            out.append(r"    \hline")
+            header_tex = " & ".join(
+                convert_inline_markdown(c, valid_cite_keys) for c in header_cells
+            )
+            out.append(rf"    {header_tex} \\")
+            out.append(r"    \hline")
+            i += 2
+            while i < len(lines):
+                row_s = lines[i].strip()
+                if not (row_s.startswith("|") and row_s.endswith("|")):
+                    break
+                row_cells = _split_row(row_s)
+                while len(row_cells) < ncols:
+                    row_cells.append("")
+                row_tex = " & ".join(
+                    convert_inline_markdown(c, valid_cite_keys)
+                    for c in row_cells[:ncols]
+                )
+                out.append(rf"    {row_tex} \\")
+                i += 1
+            out.append(r"    \hline")
+            out.append(r"  \end{tabular}")
+            out.append(r"\end{table}")
+            continue
+
         # Headings.
         heading_match = HEADING_RE.match(stripped)
         if heading_match:
