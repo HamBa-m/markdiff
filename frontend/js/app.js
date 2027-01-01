@@ -3,12 +3,15 @@ import { renderPreviewBlocks } from "./diff_render.js?v=2";
 import { createScrollSync } from "./scroll_sync.js?v=2";
 import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
 import { createNotificationCenter } from "./notifications.js?v=1";
+import { attachCitationAutocomplete, parseBibtexClient } from "./citations.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
   branch: null,
   filename: null,
   metadata: { title: "", author: "", email: "", date: "" },
+  referencesBib: "",
+  bibEntries: [],
   blocks: [],
   dirty: false,
   savePending: false,
@@ -71,6 +74,7 @@ const els = {
 
 const scrollSync = createScrollSync(els.editorBody, els.previewBody);
 attachLatexAutocomplete(els.editorBody);
+attachCitationAutocomplete(els.editorBody, () => state.bibEntries);
 
 let lastFocusedTextarea = null;
 els.editorBody.addEventListener("focusin", (e) => {
@@ -354,6 +358,43 @@ function renderEditor() {
     // Size AFTER attaching to DOM so scrollHeight reflects actual rendered width.
     autoSize(textarea);
   });
+
+  // Persistent pinned [R] References (BibTeX) block at the bottom (undeletable).
+  const refCard = document.createElement("div");
+  refCard.className = "block-card references-editor-card";
+  refCard.dataset.blockId = "__references__";
+
+  const refHeader = document.createElement("div");
+  refHeader.className = "block-card-header";
+  const refCountBadge = document.createElement("span");
+  refCountBadge.className = "block-word-count";
+  refCountBadge.textContent = `${state.bibEntries.length} refs`;
+  refHeader.innerHTML = `
+    <span class="block-index">[R]</span>
+    <span style="flex:1;font-size:13px;font-weight:600;">References (BibTeX) &mdash; cite with <code>@key</code></span>
+    <span class="status-pill pill-legacy">PINNED</span>
+  `;
+  refHeader.insertBefore(refCountBadge, refHeader.lastElementChild);
+
+  const refTextarea = document.createElement("textarea");
+  refTextarea.id = "references-bib-input";
+  refTextarea.className = "block-textarea";
+  refTextarea.spellcheck = false;
+  refTextarea.value = state.referencesBib || "";
+  refTextarea.placeholder =
+    "@inproceedings{lin2020,\n  author = {Lin, Jieyu and others},\n  title = {On the Robustness of Cooperative Multi-Agent RL},\n  booktitle = {NeurIPS},\n  year = {2020}\n}";
+  refTextarea.addEventListener("input", () => {
+    state.referencesBib = refTextarea.value;
+    state.bibEntries = parseBibtexClient(state.referencesBib);
+    refCountBadge.textContent = `${state.bibEntries.length} ${state.bibEntries.length === 1 ? "ref" : "refs"}`;
+    autoSize(refTextarea);
+    scheduleSaveAndDiff();
+  });
+
+  refCard.append(refHeader, refTextarea);
+  els.editorBody.appendChild(refCard);
+  autoSize(refTextarea);
+
   updateTotalWordCount();
 }
 
@@ -418,7 +459,8 @@ async function persistAndRefreshDiff() {
       state.blocks,
       null,
       state.projectId,
-      state.metadata
+      state.metadata,
+      state.referencesBib
     );
     state.savePending = false;
     state.saveFailed = false;
@@ -450,7 +492,13 @@ async function refreshDiff() {
   const figuresBase = state.projectId
     ? `/project-figures/${encodeURIComponent(state.projectId)}/`
     : "/figures/";
-  renderPreviewBlocks(els.previewBody, diff.blocks, figuresBase, state.metadata);
+  renderPreviewBlocks(
+    els.previewBody,
+    diff.blocks,
+    figuresBase,
+    state.metadata,
+    state.bibEntries
+  );
 
   // Reflect block diff status color on editor left border.
   const statusById = new Map(diff.blocks.map((b) => [b.id, b.status]));
@@ -493,6 +541,8 @@ async function openDocument(filename, projectId = null) {
     email: doc.metadata?.email || "",
     date: doc.metadata?.date || "",
   };
+  state.referencesBib = doc.references_bib || "";
+  state.bibEntries = parseBibtexClient(state.referencesBib);
   state.blocks = doc.blocks;
   state.baseline = "";
   setDirty(doc.dirty);
@@ -682,7 +732,8 @@ els.btnCommit.addEventListener("click", () => {
         message,
         state.blocks,
         state.projectId,
-        state.metadata
+        state.metadata,
+        state.referencesBib
       );
       state.baseline = "";
       setDirty(false);
@@ -791,7 +842,8 @@ els.btnTex.addEventListener("click", async () => {
       state.filename,
       state.blocks,
       state.projectId,
-      state.metadata
+      state.metadata,
+      state.referencesBib
     );
     downloadBlob(new Blob([res.tex_source], { type: "text/x-tex" }), res.filename);
     showToast(`Exported ${res.filename}`);
@@ -808,7 +860,8 @@ els.btnPdf.addEventListener("click", async () => {
       state.filename,
       state.blocks,
       state.projectId,
-      state.metadata
+      state.metadata,
+      state.referencesBib
     );
     const pdfName = state.filename.replace(/\.md$/i, ".pdf");
     downloadBlob(blob, pdfName);

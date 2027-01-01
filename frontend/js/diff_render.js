@@ -3,6 +3,8 @@
  * and MarkDiff's 4-color diff spans cleanly offline.
  */
 
+import { applyCitationsToContainer, formatReferenceLine } from "./citations.js?v=1";
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -221,7 +223,8 @@ export function renderPreviewBlocks(
   container,
   blockDiffs,
   figuresBase = "/figures/",
-  metadata = null
+  metadata = null,
+  bibEntries = []
 ) {
   container.innerHTML = "";
 
@@ -304,5 +307,36 @@ export function renderPreviewBlocks(
 
     card.appendChild(body);
     container.appendChild(card);
+  }
+
+  // Resolve WhatsApp-style `@key` citations across all rendered preview blocks.
+  if (bibEntries && bibEntries.length > 0) {
+    applyCitationsToContainer(container, bibEntries);
+  } else {
+    // Still flag `@key` tokens only if a user typed citations without entries.
+    applyCitationsToContainer(container, []);
+  }
+
+  // Render formatted References section at bottom when BibTeX entries exist.
+  if (bibEntries && bibEntries.length > 0) {
+    const refCard = document.createElement("section");
+    refCard.className = "preview-card references-card";
+    refCard.dataset.blockId = "__references__";
+
+    const header = document.createElement("div");
+    header.className = "preview-block-title";
+    header.innerHTML = `<span>References</span><span class="status-pill pill-legacy">${bibEntries.length}</span>`;
+    refCard.appendChild(header);
+
+    const list = document.createElement("ol");
+    list.className = "references-list";
+    for (const entry of bibEntries) {
+      const li = document.createElement("li");
+      li.id = `ref-${entry.key}`;
+      li.innerHTML = `<code class="ref-key">@${escapeHtml(entry.key)}</code> ${formatReferenceLine(entry)}`;
+      list.appendChild(li);
+    }
+    refCard.appendChild(list);
+    container.appendChild(refCard);
   }
 }

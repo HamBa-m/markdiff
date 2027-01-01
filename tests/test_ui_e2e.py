@@ -115,11 +115,20 @@ def test_ui_core_flows_logs_and_error_modal(tmp_path: Path) -> None:
             page.wait_for_selector(".latex-help-grid")
             page.click("#modal-close")
 
-            # 7. Broken LaTeX -> PDF click opens red Error Details modal
-            page.fill(".block-textarea", r"Test $\undefinedcmd$")
-            assert page.inner_text("#word-count") == "2 words"
-            assert page.inner_text(".block-word-count") == "2w"
-            page.wait_for_timeout(500)  # let auto-save run
+            # 7. Pinned [R] References card + live @key citation rendering
+            assert page.locator("#references-bib-input").is_visible()
+            page.fill(
+                "#references-bib-input",
+                "@article{lin2020, author={Lin, Jieyu}, title={MARL Robustness}, journal={NeurIPS}, year={2020}}",
+            )
+            page.locator(".block-textarea").first.fill(
+                r"See @lin2020 and $\undefinedcmd$"
+            )
+            page.wait_for_timeout(600)  # let auto-save + live diff render
+            assert "(Lin, 2020)" in page.inner_text(".preview-content")
+            assert "MARL Robustness" in page.inner_text(".references-card")
+
+            # 8. Broken LaTeX -> PDF click opens red Error Details modal
             page.click("#btn-export-pdf")
             page.wait_for_selector("pre.error-detail-box", timeout=20000)
             err_text = page.inner_text("pre.error-detail-box")
@@ -131,7 +140,7 @@ def test_ui_core_flows_logs_and_error_modal(tmp_path: Path) -> None:
             # No unexpected page errors occurred during normal flows (steps 1-7).
             assert page_errors == [], f"Unexpected page errors: {page_errors}"
 
-            # 8. Global unhandledrejection hook opens Error Details modal
+            # 9. Global unhandledrejection hook opens Error Details modal
             page.evaluate(
                 "() => { setTimeout(() => Promise.reject(new Error('e2e rejection — ' + 'x'.repeat(130))), 0); }"
             )

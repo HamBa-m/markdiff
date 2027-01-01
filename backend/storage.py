@@ -19,6 +19,7 @@ from backend.models import Block, DocumentMetadata
 MANIFEST_DIRNAME = ".markdiff"
 FIGURES_DIRNAME = "figures"
 TEMPLATES_DIRNAME = "templates"
+REFERENCES_FILENAME = "references.bib"
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
 ALLOWED_FIGURE_EXTENSIONS = {
     ".png",
@@ -337,6 +338,33 @@ class PaperStorage:
         mf_file = self.manifest_path(filename)
         if mf_file.is_file():
             mf_file.unlink()
+
+    def references_path(self) -> Path:
+        """Return path to `references.bib` inside this workspace/project directory."""
+        return (self.workspace_dir / REFERENCES_FILENAME).resolve()
+
+    def load_references(self, filename: str | None = None) -> str:
+        """Load BibTeX references from `references.bib`, falling back to sidecar JSON."""
+        bib_file = self.references_path()
+        if bib_file.is_file():
+            return bib_file.read_text(encoding="utf-8")
+        if filename:
+            mf_file = self.manifest_path(filename)
+            if mf_file.is_file():
+                try:
+                    data = json.loads(mf_file.read_text(encoding="utf-8"))
+                    val = data.get("references_bib")
+                    if isinstance(val, str):
+                        return val
+                except (OSError, json.JSONDecodeError):
+                    return ""
+        return ""
+
+    def save_references(self, bib_text: str) -> str:
+        """Write BibTeX references to `references.bib` (keeps `.md` completely clean)."""
+        self.ensure_dirs()
+        self.references_path().write_text(bib_text or "", encoding="utf-8")
+        return REFERENCES_FILENAME
 
     def save_figure(self, original_filename: str, data: bytes) -> tuple[str, str]:
         """Save an imported figure into `figures/` and return `(filename, rel_path)`."""
