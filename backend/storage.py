@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from backend.models import Block
+from backend.models import Block, DocumentMetadata
 
 MANIFEST_DIRNAME = ".markdiff"
 FIGURES_DIRNAME = "figures"
@@ -249,14 +249,21 @@ class PaperStorage:
             )
         return blocks
 
-    def serialize_blocks(self, filename: str, blocks: list[Block]) -> tuple[str, str]:
+    def serialize_blocks(
+        self,
+        filename: str,
+        blocks: list[Block],
+        metadata: DocumentMetadata | None = None,
+    ) -> tuple[str, str]:
         """Serialize ordered blocks into `(plain_markdown, manifest_json)`."""
         safe = normalize_md_filename(filename)
         md_text = BLOCK_SEPARATOR.join(block.content for block in blocks)
+        meta = metadata or DocumentMetadata()
         manifest = {
             "version": 1,
             "file": safe,
             "separator": BLOCK_SEPARATOR,
+            "metadata": meta.model_dump(),
             "blocks": [
                 {
                     "id": block.id,
@@ -270,8 +277,26 @@ class PaperStorage:
         manifest_json = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
         return md_text, manifest_json
 
-    def load_document(self, filename: str) -> list[Block]:
-        """Read a `.md` file and its sidecar manifest from disk."""
+    def parse_metadata(self, manifest_raw: str | None) -> DocumentMetadata:
+        """Extract `DocumentMetadata` from sidecar manifest JSON, if present."""
+        if not manifest_raw:
+            return DocumentMetadata()
+        try:
+            data = json.loads(manifest_raw)
+        except json.JSONDecodeError:
+            return DocumentMetadata()
+        raw_meta = data.get("metadata")
+        if not isinstance(raw_meta, dict):
+            return DocumentMetadata()
+        try:
+            return DocumentMetadata(**raw_meta)
+        except ValueError:
+            return DocumentMetadata()
+
+    def load_document_with_metadata(
+        self, filename: str
+    ) -> tuple[list[Block], DocumentMetadata]:
+        """Read a `.md` file, its block list, and sidecar metadata from disk."""
         md_file = self.md_path(filename)
         if not md_file.is_file():
             raise FileNotFoundError(f"Document '{filename}' not found.")
@@ -280,13 +305,25 @@ class PaperStorage:
         manifest_raw = (
             mf_file.read_text(encoding="utf-8") if mf_file.is_file() else None
         )
-        return self.parse_markdown_with_manifest(md_text, manifest_raw)
+        blocks = self.parse_markdown_with_manifest(md_text, manifest_raw)
+        metadata = self.parse_metadata(manifest_raw)
+        return blocks, metadata
 
-    def save_document(self, filename: str, blocks: list[Block]) -> str:
+    def load_document(self, filename: str) -> list[Block]:
+        """Read a `.md` file and its sidecar manifest from disk."""
+        blocks, _ = self.load_document_with_metadata(filename)
+        return blocks
+
+    def save_document(
+        self,
+        filename: str,
+        blocks: list[Block],
+        metadata: DocumentMetadata | None = None,
+    ) -> str:
         """Write plain `.md` and sidecar `.markdiff/<stem>.json` atomically."""
         safe = normalize_md_filename(filename)
         self.ensure_dirs()
-        md_text, manifest_json = self.serialize_blocks(safe, blocks)
+        md_text, manifest_json = self.serialize_blocks(safe, blocks, metadata)
         self.md_path(safe).write_text(md_text, encoding="utf-8")
         self.manifest_path(safe).write_text(manifest_json, encoding="utf-8")
         return safe

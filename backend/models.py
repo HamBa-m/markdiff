@@ -15,11 +15,21 @@ class Block(BaseModel):
     content: str = Field(default="")
 
 
+class DocumentMetadata(BaseModel):
+    """Persistent paper metadata stored in the sidecar JSON manifest."""
+
+    title: str = Field(default="")
+    author: str = Field(default="")
+    email: str = Field(default="")
+    date: str = Field(default="")
+
+
 class Document(BaseModel):
     """Full paper draft composed of ordered blocks."""
 
     filename: str
     blocks: list[Block] = Field(default_factory=list)
+    metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
     dirty: bool = False
     head_commit: Optional[str] = None
     project_id: Optional[str] = None
@@ -58,6 +68,7 @@ class SaveDocumentRequest(BaseModel):
     """Payload for saving blocks to disk (or saving under a new filename)."""
 
     blocks: list[Block]
+    metadata: Optional[DocumentMetadata] = None
     new_filename: Optional[str] = None
 
 
@@ -66,6 +77,7 @@ class CommitRequest(BaseModel):
 
     message: str = Field(..., min_length=1, max_length=200)
     blocks: Optional[list[Block]] = None
+    metadata: Optional[DocumentMetadata] = None
 
 
 class CommitInfo(BaseModel):
@@ -122,6 +134,8 @@ class ExportLatexRequest(BaseModel):
 
     title: Optional[str] = None
     author: Optional[str] = None
+    email: Optional[str] = None
+    date: Optional[str] = None
     blocks: Optional[list[Block]] = None
 
 

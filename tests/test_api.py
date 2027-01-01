@@ -159,3 +159,43 @@ def test_template_upload_list_and_delete(tmp_path: Path) -> None:
     deleted = client.delete("/api/templates/icml2026.sty")
     assert deleted.status_code == 200
     assert client.get("/api/templates").json() == []
+
+
+def test_metadata_block_persists_in_sidecar_and_exports_to_latex(
+    tmp_path: Path,
+) -> None:
+    client = TestClient(
+        create_app(workspace_dir=tmp_path, settings_path=tmp_path / "settings.json")
+    )
+    created = client.post(
+        "/api/projects",
+        json={"name": "meta_paper", "title": "Intro", "initial_content": "Body text."},
+    )
+    assert created.status_code == 201
+    blocks = created.json()["blocks"]
+
+    meta = {
+        "title": "Adaptive MARL Bounds",
+        "author": "Hamza Ba-mohammed",
+        "email": "hamza.bamohammed@um6p.ma",
+        "date": "December 2026",
+    }
+    saved = client.put(
+        "/api/projects/meta_paper",
+        json={"blocks": blocks, "metadata": meta},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["metadata"] == meta
+
+    # Verify plain .md file stays completely untouched by metadata.
+    raw_md = (tmp_path / "meta_paper" / "meta_paper.md").read_text(encoding="utf-8")
+    assert raw_md == "Body text."
+
+    # Verify LaTeX export uses the metadata fields.
+    tex = client.post("/api/projects/meta_paper/export/latex", json={})
+    assert tex.status_code == 200
+    src = tex.json()["tex_source"]
+    assert r"\title{Adaptive MARL Bounds}" in src
+    assert r"Hamza Ba-mohammed" in src
+    assert r"\texttt{hamza.bamohammed@um6p.ma}" in src
+    assert r"\date{December 2026}" in src

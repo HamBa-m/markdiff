@@ -6,6 +6,7 @@ const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
   branch: null,
   filename: null,
+  metadata: { title: "", author: "", email: "", date: "" },
   blocks: [],
   dirty: false,
   history: [],
@@ -109,6 +110,68 @@ function renderEditor() {
     els.editorBody.innerHTML = `<div class="empty-state">Create or open a Markdown draft to begin.</div>`;
     return;
   }
+
+  // Persistent pinned [0] Paper Metadata block (undeletable, always first).
+  const metaCard = document.createElement("div");
+  metaCard.className = "block-card metadata-card";
+  metaCard.dataset.blockId = "__metadata__";
+
+  const metaHeader = document.createElement("div");
+  metaHeader.className = "block-card-header";
+  metaHeader.innerHTML = `
+    <span class="block-index">[0]</span>
+    <span style="flex:1;font-size:13px;font-weight:600;">Paper Title &amp; Metadata</span>
+    <span class="status-pill pill-edit">PINNED</span>
+  `;
+
+  const metaFields = document.createElement("div");
+  metaFields.className = "metadata-fields";
+  metaFields.innerHTML = `
+    <label class="metadata-field">
+      <span>Title</span>
+      <input id="meta-title-input" type="text" placeholder="Enter paper title..." />
+    </label>
+    <div class="metadata-row">
+      <label class="metadata-field">
+        <span>Author(s)</span>
+        <input id="meta-author-input" type="text" placeholder="Author names" />
+      </label>
+      <label class="metadata-field">
+        <span>Author Email</span>
+        <input id="meta-email-input" type="email" placeholder="author@university.edu" />
+      </label>
+      <label class="metadata-field">
+        <span>Date</span>
+        <input id="meta-date-input" type="text" placeholder="blank = today" />
+      </label>
+    </div>
+  `;
+
+  const titleIn = metaFields.querySelector("#meta-title-input");
+  const authorIn = metaFields.querySelector("#meta-author-input");
+  const emailIn = metaFields.querySelector("#meta-email-input");
+  const dateIn = metaFields.querySelector("#meta-date-input");
+  titleIn.value = state.metadata.title || "";
+  authorIn.value = state.metadata.author || "";
+  emailIn.value = state.metadata.email || "";
+  dateIn.value = state.metadata.date || "";
+
+  const onMetaInput = () => {
+    state.metadata = {
+      title: titleIn.value,
+      author: authorIn.value,
+      email: emailIn.value,
+      date: dateIn.value,
+    };
+    scheduleSaveAndDiff();
+  };
+  titleIn.addEventListener("input", onMetaInput);
+  authorIn.addEventListener("input", onMetaInput);
+  emailIn.addEventListener("input", onMetaInput);
+  dateIn.addEventListener("input", onMetaInput);
+
+  metaCard.append(metaHeader, metaFields);
+  els.editorBody.appendChild(metaCard);
 
   state.blocks.forEach((block, idx) => {
     const card = document.createElement("div");
@@ -243,7 +306,13 @@ function scheduleSaveAndDiff(delayMs = state.autosaveDelayMs) {
 async function persistAndRefreshDiff() {
   if (!state.filename) return;
   try {
-    const saved = await api.saveFile(state.filename, state.blocks, null, state.projectId);
+    const saved = await api.saveFile(
+      state.filename,
+      state.blocks,
+      null,
+      state.projectId,
+      state.metadata
+    );
     setDirty(saved.dirty);
     await refreshDiff();
   } catch (err) {
@@ -270,7 +339,7 @@ async function refreshDiff() {
   const figuresBase = state.projectId
     ? `/project-figures/${encodeURIComponent(state.projectId)}/`
     : "/figures/";
-  renderPreviewBlocks(els.previewBody, diff.blocks, figuresBase);
+  renderPreviewBlocks(els.previewBody, diff.blocks, figuresBase, state.metadata);
 
   // Reflect block diff status color on editor left border.
   const statusById = new Map(diff.blocks.map((b) => [b.id, b.status]));
@@ -307,6 +376,12 @@ async function openDocument(filename, projectId = null) {
   state.projectId = doc.project_id || projectId || null;
   state.branch = doc.branch || null;
   state.filename = doc.filename;
+  state.metadata = {
+    title: doc.metadata?.title || "",
+    author: doc.metadata?.author || "",
+    email: doc.metadata?.email || "",
+    date: doc.metadata?.date || "",
+  };
   state.blocks = doc.blocks;
   state.baseline = "";
   setDirty(doc.dirty);
@@ -491,7 +566,13 @@ els.btnCommit.addEventListener("click", () => {
     const message = wrap.querySelector("#commit-msg").value.trim();
     if (!message) return showToast("Commit message is required.", true);
     try {
-      const info = await api.commitFile(state.filename, message, state.blocks, state.projectId);
+      const info = await api.commitFile(
+        state.filename,
+        message,
+        state.blocks,
+        state.projectId,
+        state.metadata
+      );
       state.baseline = "";
       setDirty(false);
       closeModal();
@@ -529,6 +610,12 @@ els.btnRevert.addEventListener("click", async () => {
     const revBtn = makeBtn("Revert", "small-btn", async () => {
       try {
         const doc = await api.revertFile(state.filename, c.hash, state.projectId);
+        state.metadata = {
+          title: doc.metadata?.title || "",
+          author: doc.metadata?.author || "",
+          email: doc.metadata?.email || "",
+          date: doc.metadata?.date || "",
+        };
         state.blocks = doc.blocks;
         state.baseline = "";
         setDirty(doc.dirty);
@@ -589,7 +676,12 @@ window.addEventListener("resize", () => {
 els.btnTex.addEventListener("click", async () => {
   if (!state.filename) return;
   try {
-    const res = await api.exportLatex(state.filename, state.blocks, state.projectId);
+    const res = await api.exportLatex(
+      state.filename,
+      state.blocks,
+      state.projectId,
+      state.metadata
+    );
     downloadBlob(new Blob([res.tex_source], { type: "text/x-tex" }), res.filename);
     showToast(`Exported ${res.filename}`);
   } catch (err) {
@@ -601,7 +693,12 @@ els.btnPdf.addEventListener("click", async () => {
   if (!state.filename) return;
   showToast("Compiling PDF via pdflatex...");
   try {
-    const blob = await api.exportPdf(state.filename, state.blocks, state.projectId);
+    const blob = await api.exportPdf(
+      state.filename,
+      state.blocks,
+      state.projectId,
+      state.metadata
+    );
     const pdfName = state.filename.replace(/\.md$/i, ".pdf");
     downloadBlob(blob, pdfName);
     showToast(`Exported ${pdfName}`);

@@ -82,16 +82,22 @@ export async function loadFile(filename, projectId = null) {
   return res.json();
 }
 
-export async function saveFile(filename, blocks, newFilename = null, projectId = null) {
+export async function saveFile(
+  filename,
+  blocks,
+  newFilename = null,
+  projectId = null,
+  metadata = null
+) {
   if (projectId && newFilename) {
     // Save As from a project creates a brand new isolated project repo.
     const created = await createProject(newFilename, blocks[0]?.title || "Abstract", "");
-    return saveFile(created.filename, blocks, null, created.project_id);
+    return saveFile(created.filename, blocks, null, created.project_id, metadata);
   }
   const res = await request(docBase(filename, projectId), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ blocks, new_filename: newFilename }),
+    body: JSON.stringify({ blocks, metadata, new_filename: newFilename }),
   });
   return res.json();
 }
@@ -108,11 +114,17 @@ export async function getHistory(filename, projectId = null) {
   return res.json();
 }
 
-export async function commitFile(filename, message, blocks, projectId = null) {
+export async function commitFile(
+  filename,
+  message,
+  blocks,
+  projectId = null,
+  metadata = null
+) {
   const res = await request(`${docBase(filename, projectId)}/commit`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, blocks }),
+    body: JSON.stringify({ message, blocks, metadata }),
   });
   return res.json();
 }
@@ -176,20 +188,39 @@ export async function deleteTemplate(filename, projectId = null) {
   return res.json();
 }
 
-export async function exportLatex(filename, blocks, projectId = null) {
+export async function exportLatex(
+  filename,
+  blocks,
+  projectId = null,
+  metadata = null
+) {
+  const body = { blocks };
+  if (metadata) {
+    if (metadata.title) body.title = metadata.title;
+    if (metadata.author) body.author = metadata.author;
+    if (metadata.email !== undefined) body.email = metadata.email;
+    if (metadata.date !== undefined) body.date = metadata.date;
+  }
   const res = await request(`${docBase(filename, projectId)}/export/latex`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ blocks }),
+    body: JSON.stringify(body),
   });
   return res.json();
 }
 
-export async function exportPdf(filename, blocks, projectId = null) {
+export async function exportPdf(filename, blocks, projectId = null, metadata = null) {
+  const body = { blocks };
+  if (metadata) {
+    if (metadata.title) body.title = metadata.title;
+    if (metadata.author) body.author = metadata.author;
+    if (metadata.email !== undefined) body.email = metadata.email;
+    if (metadata.date !== undefined) body.date = metadata.date;
+  }
   const res = await request(`${docBase(filename, projectId)}/export/pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ blocks }),
+    body: JSON.stringify(body),
   });
   return res.blob();
 }

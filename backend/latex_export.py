@@ -337,6 +337,8 @@ def blocks_to_latex(
     *,
     title: str = "Untitled Research Draft",
     author: str = "Author",
+    email: str | None = None,
+    date: str | None = None,
     preset: str = "article",
     workspace_dir: Path | None = None,
 ) -> str:
@@ -359,6 +361,10 @@ def blocks_to_latex(
     if not template_docclass and spec.get("geometry"):
         header.append(spec["geometry"])
 
+    author_tex = escape_latex_text(author)
+    if email and email.strip():
+        author_tex += rf" \\ \texttt{{{escape_latex_text(email.strip())}}}"
+
     header.extend(
         [
             r"\usepackage{hyperref}",
@@ -369,8 +375,12 @@ def blocks_to_latex(
             r"  backgroundcolor=\color{gray!8}",
             r"}",
             rf"\title{{{escape_latex_text(title)}}}",
-            rf"\author{{{escape_latex_text(author)}}}",
-            r"\date{\today}",
+            rf"\author{{{author_tex}}}",
+            (
+                rf"\date{{{escape_latex_text(date.strip())}}}"
+                if date and date.strip()
+                else r"\date{\today}"
+            ),
             "",
             r"\begin{document}",
             r"\maketitle",

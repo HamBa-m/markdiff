@@ -302,11 +302,12 @@ def create_app(
     @app.get("/api/projects/{project_id}", response_model=Document)
     def get_project(project_id: str) -> Document:
         _, p_storage, p_git, md_name = _resolve_project(project_id)
-        blocks = p_storage.load_document(md_name)
+        blocks, meta = p_storage.load_document_with_metadata(md_name)
         paths = [md_name, p_storage.relative_manifest_path(md_name)]
         return Document(
             filename=md_name,
             blocks=blocks,
+            metadata=meta,
             dirty=p_git.is_file_dirty(paths),
             head_commit=p_git.head_commit(),
             project_id=project_id,
@@ -316,11 +317,14 @@ def create_app(
     @app.put("/api/projects/{project_id}", response_model=Document)
     def save_project(project_id: str, payload: SaveDocumentRequest) -> Document:
         _, p_storage, p_git, md_name = _resolve_project(project_id)
-        p_storage.save_document(md_name, payload.blocks)
+        _, existing_meta = p_storage.load_document_with_metadata(md_name)
+        meta = payload.metadata if payload.metadata is not None else existing_meta
+        p_storage.save_document(md_name, payload.blocks, meta)
         paths = [md_name, p_storage.relative_manifest_path(md_name)]
         return Document(
             filename=md_name,
             blocks=payload.blocks,
+            metadata=meta,
             dirty=p_git.is_file_dirty(paths),
             head_commit=p_git.head_commit(),
             project_id=project_id,
@@ -346,7 +350,9 @@ def create_app(
     def commit_project(project_id: str, payload: CommitRequest) -> CommitInfo:
         _, p_storage, p_git, md_name = _resolve_project(project_id)
         if payload.blocks is not None:
-            p_storage.save_document(md_name, payload.blocks)
+            _, existing_meta = p_storage.load_document_with_metadata(md_name)
+            meta = payload.metadata if payload.metadata is not None else existing_meta
+            p_storage.save_document(md_name, payload.blocks, meta)
         paths = [md_name, p_storage.relative_manifest_path(md_name)]
         if p_storage.figures_dir.is_dir() and any(p_storage.figures_dir.iterdir()):
             paths.append("figures")
@@ -363,12 +369,13 @@ def create_app(
         paths = [md_name, p_storage.relative_manifest_path(md_name)]
         try:
             p_git.revert_paths_to_commit(payload.commit_hash, paths)
-            blocks = p_storage.load_document(md_name)
+            blocks, meta = p_storage.load_document_with_metadata(md_name)
         except GitError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return Document(
             filename=md_name,
             blocks=blocks,
+            metadata=meta,
             dirty=p_git.is_file_dirty(paths),
             head_commit=p_git.head_commit(),
             project_id=project_id,
@@ -483,18 +490,23 @@ def create_app(
         project_id: str, payload: ExportLatexRequest
     ) -> ExportLatexResponse:
         project_dir, p_storage, _, md_name = _resolve_project(project_id)
-        blocks = (
-            payload.blocks
-            if payload.blocks is not None
-            else p_storage.load_document(md_name)
-        )
+        disk_blocks, meta = p_storage.load_document_with_metadata(md_name)
+        blocks = payload.blocks if payload.blocks is not None else disk_blocks
         cur = _current_settings()
-        doc_title = payload.title or project_id.replace("_", " ").title()
-        doc_author = payload.author or cur.default_author or "Author"
+        doc_title = (
+            payload.title or meta.title.strip() or project_id.replace("_", " ").title()
+        )
+        doc_author = (
+            payload.author or meta.author.strip() or cur.default_author or "Author"
+        )
+        doc_email = payload.email if payload.email is not None else meta.email
+        doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
+            date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
         )
@@ -506,18 +518,23 @@ def create_app(
     @app.post("/api/projects/{project_id}/export/pdf")
     def export_project_pdf(project_id: str, payload: ExportLatexRequest) -> Response:
         project_dir, p_storage, _, md_name = _resolve_project(project_id)
-        blocks = (
-            payload.blocks
-            if payload.blocks is not None
-            else p_storage.load_document(md_name)
-        )
+        disk_blocks, meta = p_storage.load_document_with_metadata(md_name)
+        blocks = payload.blocks if payload.blocks is not None else disk_blocks
         cur = _current_settings()
-        doc_title = payload.title or project_id.replace("_", " ").title()
-        doc_author = payload.author or cur.default_author or "Author"
+        doc_title = (
+            payload.title or meta.title.strip() or project_id.replace("_", " ").title()
+        )
+        doc_author = (
+            payload.author or meta.author.strip() or cur.default_author or "Author"
+        )
+        doc_email = payload.email if payload.email is not None else meta.email
+        doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
+            date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
         )
@@ -571,7 +588,7 @@ def create_app(
     def get_file(filename: str) -> Document:
         try:
             safe = normalize_md_filename(filename)
-            blocks = storage.load_document(safe)
+            blocks, meta = storage.load_document_with_metadata(safe)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
@@ -579,6 +596,7 @@ def create_app(
         return Document(
             filename=safe,
             blocks=blocks,
+            metadata=meta,
             dirty=git.is_file_dirty(_doc_paths(safe)),
             head_commit=git.head_commit(),
         )
@@ -591,12 +609,21 @@ def create_app(
                 if payload.new_filename
                 else normalize_md_filename(filename)
             )
-            storage.save_document(target, payload.blocks)
+            existing_meta = None
+            if storage.exists(target):
+                _, existing_meta = storage.load_document_with_metadata(target)
+            elif storage.exists(normalize_md_filename(filename)):
+                _, existing_meta = storage.load_document_with_metadata(
+                    normalize_md_filename(filename)
+                )
+            meta = payload.metadata if payload.metadata is not None else existing_meta
+            storage.save_document(target, payload.blocks, meta)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return Document(
             filename=target,
             blocks=payload.blocks,
+            metadata=meta or storage.parse_metadata(None),
             dirty=git.is_file_dirty(_doc_paths(target)),
             head_commit=git.head_commit(),
         )
@@ -625,7 +652,13 @@ def create_app(
         try:
             safe = normalize_md_filename(filename)
             if payload.blocks is not None:
-                storage.save_document(safe, payload.blocks)
+                existing_meta = None
+                if storage.exists(safe):
+                    _, existing_meta = storage.load_document_with_metadata(safe)
+                meta = (
+                    payload.metadata if payload.metadata is not None else existing_meta
+                )
+                storage.save_document(safe, payload.blocks, meta)
             elif not storage.exists(safe):
                 raise FileNotFoundError(f"Document '{safe}' not found.")
             paths = _doc_paths(safe)
@@ -645,7 +678,7 @@ def create_app(
         try:
             safe = normalize_md_filename(filename)
             git.revert_paths_to_commit(payload.commit_hash, _doc_paths(safe))
-            blocks = storage.load_document(safe)
+            blocks, meta = storage.load_document_with_metadata(safe)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except GitError as exc:
@@ -655,6 +688,7 @@ def create_app(
         return Document(
             filename=safe,
             blocks=blocks,
+            metadata=meta,
             dirty=git.is_file_dirty(_doc_paths(safe)),
             head_commit=git.head_commit(),
         )
@@ -747,23 +781,30 @@ def create_app(
     def export_latex(filename: str, payload: ExportLatexRequest) -> ExportLatexResponse:
         try:
             safe = normalize_md_filename(filename)
-            blocks = (
-                payload.blocks
-                if payload.blocks is not None
-                else storage.load_document(safe)
-            )
+            disk_blocks, meta = storage.load_document_with_metadata(safe)
+            blocks = payload.blocks if payload.blocks is not None else disk_blocks
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
         cur = _current_settings()
-        doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
-        doc_author = payload.author or cur.default_author or "Author"
+        doc_title = (
+            payload.title
+            or meta.title.strip()
+            or Path(safe).stem.replace("_", " ").title()
+        )
+        doc_author = (
+            payload.author or meta.author.strip() or cur.default_author or "Author"
+        )
+        doc_email = payload.email if payload.email is not None else meta.email
+        doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
+            date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=ws,
         )
@@ -776,23 +817,30 @@ def create_app(
     def export_pdf(filename: str, payload: ExportLatexRequest) -> Response:
         try:
             safe = normalize_md_filename(filename)
-            blocks = (
-                payload.blocks
-                if payload.blocks is not None
-                else storage.load_document(safe)
-            )
+            disk_blocks, meta = storage.load_document_with_metadata(safe)
+            blocks = payload.blocks if payload.blocks is not None else disk_blocks
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
         cur = _current_settings()
-        doc_title = payload.title or Path(safe).stem.replace("_", " ").title()
-        doc_author = payload.author or cur.default_author or "Author"
+        doc_title = (
+            payload.title
+            or meta.title.strip()
+            or Path(safe).stem.replace("_", " ").title()
+        )
+        doc_author = (
+            payload.author or meta.author.strip() or cur.default_author or "Author"
+        )
+        doc_email = payload.email if payload.email is not None else meta.email
+        doc_date = payload.date if payload.date is not None else meta.date
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
+            email=doc_email,
+            date=doc_date,
             preset=cur.latex_preset,
             workspace_dir=ws,
         )
