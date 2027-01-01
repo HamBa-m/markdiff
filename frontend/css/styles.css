@@ -917,6 +917,141 @@ body {
   font-size: 11.5px;
 }
 
+/* LaTeX Math Autocomplete Popup */
+.latex-ac-popup {
+  position: fixed;
+  z-index: 150;
+  width: 280px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.latex-ac-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+}
+
+.latex-ac-item:hover,
+.latex-ac-item.active {
+  background: var(--edit-block-bg);
+  color: var(--diff-edit);
+}
+
+.latex-ac-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+}
+
+.latex-ac-cmd {
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.latex-ac-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* LaTeX Cheat-Sheet Modal */
+.latex-help-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.latex-help-search {
+  font-family: var(--sans);
+  font-size: 13px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.latex-help-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.small-btn.active-tab {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.latex-help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 7px;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.latex-help-card {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.latex-help-card:hover {
+  border-color: var(--accent);
+  background: var(--edit-block-bg);
+}
+
+.latex-help-sym {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+
+.latex-help-code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--diff-edit);
+}
+
+.latex-help-desc {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 .list-item {
   display: flex;
   align-items: center;

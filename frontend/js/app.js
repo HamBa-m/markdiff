@@ -1,6 +1,7 @@
 import * as api from "./api.js?v=2";
 import { renderPreviewBlocks } from "./diff_render.js?v=2";
 import { createScrollSync } from "./scroll_sync.js?v=2";
+import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -50,6 +51,7 @@ const els = {
   btnPdf: document.getElementById("btn-export-pdf"),
   btnTex: document.getElementById("btn-export-tex"),
   btnTemplates: document.getElementById("btn-templates"),
+  btnLatexHelp: document.getElementById("btn-latex-help"),
   btnSettings: document.getElementById("btn-settings"),
   btnAddBlock: document.getElementById("btn-add-block"),
   figureInput: document.getElementById("figure-file-input"),
@@ -61,6 +63,14 @@ const els = {
 };
 
 const scrollSync = createScrollSync(els.editorBody, els.previewBody);
+attachLatexAutocomplete(els.editorBody);
+
+let lastFocusedTextarea = null;
+els.editorBody.addEventListener("focusin", (e) => {
+  if (e.target?.classList?.contains("block-textarea")) {
+    lastFocusedTextarea = e.target;
+  }
+});
 
 function showToast(message, isError = false) {
   clearTimeout(state.toastTimer);
@@ -705,6 +715,16 @@ els.btnPdf.addEventListener("click", async () => {
   } catch (err) {
     showToast(err.message, true);
   }
+});
+
+els.btnLatexHelp.addEventListener("click", () => {
+  openLatexCheatSheet({
+    openModal,
+    makeBtn,
+    closeModal,
+    getLastFocusedTextarea: () => lastFocusedTextarea,
+    showToast,
+  });
 });
 
 els.btnTemplates.addEventListener("click", async () => {
