@@ -416,4 +416,5 @@ export async function openTableImportModal({
   });
 
   openModal("Import Table", [container], [cancelBtn, insertBtn]);
+  document.getElementById("modal-box")?.classList.add("modal-wide");
 }

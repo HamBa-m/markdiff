@@ -18,7 +18,7 @@ import {
 import {
   extractTableFileFromDataTransfer,
   openTableImportModal,
-} from "./table_import.js?v=2";
+} from "./table_import.js?v=3";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files
@@ -263,6 +263,7 @@ function setDirty(flag) {
 
 function closeModal() {
   els.modalBackdrop.classList.add("hidden");
+  document.getElementById("modal-box")?.classList.remove("modal-wide");
   els.modalContent.innerHTML = "";
   els.modalFooter.innerHTML = "";
 }
