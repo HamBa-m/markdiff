@@ -18,7 +18,7 @@ import {
 import {
   extractTableFileFromDataTransfer,
   openTableImportModal,
-} from "./table_import.js?v=3";
+} from "./table_import.js?v=4";
 
 const state = {
   projectId: null, // non-null for project-per-folder repos, null for legacy flat files

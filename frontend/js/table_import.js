@@ -7,6 +7,79 @@ const ALLOWED_TABLE_EXTS = new Set(["csv", "tsv", "txt", "xlsx", "xls"]);
 const NUMERIC_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /**
+ * Compute per-cell extreme marks ("max" | "min" | null) across numeric cells.
+ * Constant rows/columns (where max === min) are left unmarked to avoid noise.
+ *
+ * @param {string[][]} rawRows
+ * @param {{
+ *   headerRow?: boolean,
+ *   highlightMode?: "off" | "max" | "min" | "both",
+ *   highlightScope?: "column" | "row",
+ * }} opts
+ * @returns {(null | "max" | "min")[][]}
+ */
+export function computeExtremeMasks(
+  rawRows,
+  { headerRow = true, highlightMode = "off", highlightScope = "column" } = {}
+) {
+  const rowCount = rawRows.length;
+  const colCount = rowCount ? Math.max(...rawRows.map((r) => r.length)) : 0;
+  const marks = Array.from({ length: rowCount }, () =>
+    Array(colCount).fill(null)
+  );
+  if (highlightMode === "off" || !rowCount || !colCount) return marks;
+
+  const startRow = headerRow ? 1 : 0;
+  const markGroup = (coords) => {
+    const nums = [];
+    for (const [r, c] of coords) {
+      const s = String(rawRows[r]?.[c] ?? "").trim();
+      if (NUMERIC_RE.test(s)) {
+        const val = Number(s);
+        if (Number.isFinite(val)) nums.push({ r, c, val });
+      }
+    }
+    if (nums.length < 2) return;
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (const item of nums) {
+      if (item.val < minVal) minVal = item.val;
+      if (item.val > maxVal) maxVal = item.val;
+    }
+    if (minVal === maxVal) return;
+    for (const item of nums) {
+      if (
+        (highlightMode === "max" || highlightMode === "both") &&
+        item.val === maxVal
+      ) {
+        marks[item.r][item.c] = "max";
+      } else if (
+        (highlightMode === "min" || highlightMode === "both") &&
+        item.val === minVal
+      ) {
+        marks[item.r][item.c] = "min";
+      }
+    }
+  };
+
+  if (highlightScope === "row") {
+    for (let r = startRow; r < rowCount; r += 1) {
+      const coords = [];
+      for (let c = 0; c < colCount; c += 1) coords.push([r, c]);
+      markGroup(coords);
+    }
+  } else {
+    for (let c = 0; c < colCount; c += 1) {
+      const coords = [];
+      for (let r = startRow; r < rowCount; r += 1) coords.push([r, c]);
+      markGroup(coords);
+    }
+  }
+
+  return marks;
+}
+
+/**
  * Extract the first supported spreadsheet/CSV file from a DragEvent DataTransfer.
  *
  * @param {DataTransfer | null | undefined} dataTransfer
@@ -77,10 +150,19 @@ export function formatTableOutput(rawRows, options = {}) {
     roundDecimals = null,
     caption = "",
     booktabs = false,
+    highlightMode = "off",
+    highlightScope = "column",
+    highlightStyle = "bold",
   } = options;
 
   const colCount = Math.max(...rawRows.map((r) => r.length));
   if (colCount === 0) return "";
+
+  const marks = computeExtremeMasks(rawRows, {
+    headerRow,
+    highlightMode,
+    highlightScope,
+  });
 
   const rows = rawRows.map((r) => {
     const out = r.map((c) => formatCellValue(c, roundDecimals));
@@ -95,11 +177,17 @@ export function formatTableOutput(rawRows, options = {}) {
     const midRule = booktabs ? "\\midrule" : "\\hline";
     const botRule = booktabs ? "\\bottomrule" : "\\hline";
 
-    const fmtRow = (row, isHeader) =>
+    const fmtRow = (row, isHeader, rIdx) =>
       row
         .map((cell, cIdx) => {
           const esc = escapeLatexCell(cell);
-          if ((isHeader || (firstColBold && cIdx === 0)) && esc) {
+          if (!esc) return "";
+          const mark = isHeader ? null : marks[rIdx]?.[cIdx];
+          if (mark && highlightStyle === "color") {
+            const colName = mark === "max" ? "blue" : "red";
+            return `\\textcolor{${colName}}{\\textbf{${esc}}}`;
+          }
+          if (isHeader || mark || (firstColBold && cIdx === 0)) {
             return `\\textbf{${esc}}`;
           }
           return esc;
@@ -113,15 +201,15 @@ export function formatTableOutput(rawRows, options = {}) {
       `    ${topRule}`,
     ];
     if (headerRow) {
-      lines.push(`    ${fmtRow(rows[0], true)}`);
+      lines.push(`    ${fmtRow(rows[0], true, 0)}`);
       lines.push(`    ${midRule}`);
-      for (const row of rows.slice(1)) {
-        lines.push(`    ${fmtRow(row, false)}`);
-      }
+      rows.slice(1).forEach((row, idx) => {
+        lines.push(`    ${fmtRow(row, false, idx + 1)}`);
+      });
     } else {
-      for (const row of rows) {
-        lines.push(`    ${fmtRow(row, false)}`);
-      }
+      rows.forEach((row, idx) => {
+        lines.push(`    ${fmtRow(row, false, idx)}`);
+      });
     }
     lines.push(`    ${botRule}`);
     lines.push("  \\end{tabular}");
@@ -135,12 +223,18 @@ export function formatTableOutput(rawRows, options = {}) {
   // Markdown (GFM) output.
   const sepToken =
     alignment === "center" ? ":---:" : alignment === "right" ? "---:" : "---";
-  const fmtMdRow = (row, isHeader) =>
+  const fmtMdRow = (row, isHeader, rIdx) =>
     "| " +
     row
       .map((cell, cIdx) => {
         const esc = escapeMdCell(cell);
-        if (!isHeader && firstColBold && cIdx === 0 && esc) {
+        if (!esc) return "";
+        const mark = isHeader ? null : marks[rIdx]?.[cIdx];
+        if (mark && highlightStyle === "color") {
+          const hex = mark === "max" ? "#2563eb" : "#dc2626";
+          return `<span style="color:${hex};font-weight:600">${esc}</span>`;
+        }
+        if (!isHeader && (mark || (firstColBold && cIdx === 0))) {
           return `**${esc}**`;
         }
         return esc;
@@ -150,17 +244,17 @@ export function formatTableOutput(rawRows, options = {}) {
 
   const mdLines = [];
   if (headerRow) {
-    mdLines.push(fmtMdRow(rows[0], true));
+    mdLines.push(fmtMdRow(rows[0], true, 0));
     mdLines.push(`| ${Array(colCount).fill(sepToken).join(" | ")} |`);
-    for (const row of rows.slice(1)) {
-      mdLines.push(fmtMdRow(row, false));
-    }
+    rows.slice(1).forEach((row, idx) => {
+      mdLines.push(fmtMdRow(row, false, idx + 1));
+    });
   } else {
     mdLines.push(`| ${Array(colCount).fill(" ").join(" | ")} |`);
     mdLines.push(`| ${Array(colCount).fill(sepToken).join(" | ")} |`);
-    for (const row of rows) {
-      mdLines.push(fmtMdRow(row, false));
-    }
+    rows.forEach((row, idx) => {
+      mdLines.push(fmtMdRow(row, false, idx));
+    });
   }
   if (caption.trim()) {
     mdLines.push("");
@@ -304,10 +398,56 @@ export async function openTableImportModal({
   } else if (!isXlsx) {
     grid.appendChild(makeLabeledField("Separator", sepSelect));
   }
+  // Highlight max/min controls.
+  const hiModeSelect = document.createElement("select");
+  hiModeSelect.className = "baseline-select";
+  for (const [val, label] of [
+    ["off", "Off"],
+    ["max", "Max (highest)"],
+    ["min", "Min (lowest)"],
+    ["both", "Both (max & min)"],
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    hiModeSelect.appendChild(opt);
+  }
+
+  const hiScopeSelect = document.createElement("select");
+  hiScopeSelect.className = "baseline-select";
+  for (const [val, label] of [
+    ["column", "By column"],
+    ["row", "By row"],
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    hiScopeSelect.appendChild(opt);
+  }
+
+  const hiStyleSelect = document.createElement("select");
+  hiStyleSelect.className = "baseline-select";
+  for (const [val, label] of [
+    ["bold", "Bold"],
+    ["color", "Blue (max) / Red (min)"],
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    hiStyleSelect.appendChild(opt);
+  }
+
+  const hiModeField = makeLabeledField("Highlight Values", hiModeSelect);
+  const hiScopeField = makeLabeledField("Scope", hiScopeSelect);
+  const hiStyleField = makeLabeledField("Emphasis Style", hiStyleSelect);
+
   grid.append(
     makeLabeledField("Output Format", fmtSelect),
     makeLabeledField("Alignment", alignSelect),
-    makeLabeledField("Round Decimals", roundSelect)
+    makeLabeledField("Round Decimals", roundSelect),
+    hiModeField,
+    hiScopeField,
+    hiStyleField
   );
 
   // Checkboxes.
@@ -349,14 +489,30 @@ export async function openTableImportModal({
     roundDecimals: roundSelect.value === "" ? null : Number(roundSelect.value),
     caption: captionInput.value,
     booktabs: booktabsCb.checked,
+    highlightMode: hiModeSelect.value,
+    highlightScope: hiScopeSelect.value,
+    highlightStyle: hiStyleSelect.value,
   });
 
   const refreshPreview = () => {
     booktabsLbl.style.display = fmtSelect.value === "latex" ? "inline-flex" : "none";
+    const showHi = hiModeSelect.value !== "off";
+    hiScopeField.style.display = showHi ? "flex" : "none";
+    hiStyleField.style.display = showHi ? "flex" : "none";
     previewBox.textContent = formatTableOutput(parsed.rows, currentOptions());
   };
 
-  for (const el of [fmtSelect, alignSelect, roundSelect, headerCb, firstColCb, booktabsCb]) {
+  for (const el of [
+    fmtSelect,
+    alignSelect,
+    roundSelect,
+    hiModeSelect,
+    hiScopeSelect,
+    hiStyleSelect,
+    headerCb,
+    firstColCb,
+    booktabsCb,
+  ]) {
     el.addEventListener("change", refreshPreview);
   }
   captionInput.addEventListener("input", refreshPreview);

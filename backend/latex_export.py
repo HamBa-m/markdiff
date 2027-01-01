@@ -167,8 +167,30 @@ def escape_latex_text(text: str) -> str:
     return "".join(LATEX_ESCAPES.get(ch, ch) for ch in text)
 
 
+COLOR_SPAN_RE = re.compile(
+    r'<span\s+style="color:(#2563eb|#dc2626);font-weight:600">(.*?)</span>'
+)
+
+
 def convert_inline_markdown(text: str, valid_cite_keys: set[str] | None = None) -> str:
     """Convert inline Markdown formatting while keeping math and `@key` citations."""
+    # Convert MarkDiff table extreme-value color spans cleanly into xcolor commands.
+    if "<span " in text:
+        out_chunks: list[str] = []
+        last = 0
+        for cm in COLOR_SPAN_RE.finditer(text):
+            if cm.start() > last:
+                out_chunks.append(
+                    convert_inline_markdown(text[last : cm.start()], valid_cite_keys)
+                )
+            color_name = "blue" if cm.group(1) == "#2563eb" else "red"
+            inner_tex = convert_inline_markdown(cm.group(2), valid_cite_keys)
+            out_chunks.append(rf"\textcolor{{{color_name}}}{{\textbf{{{inner_tex}}}}}")
+            last = cm.end()
+        if last < len(text):
+            out_chunks.append(convert_inline_markdown(text[last:], valid_cite_keys))
+        return "".join(out_chunks)
+
     parts: list[str] = []
     cursor = 0
     for match in INLINE_TOKEN_RE.finditer(text):
