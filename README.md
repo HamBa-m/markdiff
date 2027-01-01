@@ -169,4 +169,4 @@ pytest tests/test_ui_e2e.py -v
 
 ## License
 
-Licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE) (`LicenseRef-MITNC-1.1`, [the-shop/mitnc](https://github.com/the-shop/mitnc)) — Copyright (c) 2026 Hamza Ba-mohammed.
+Licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE) (`LicenseRef-MITNC-1.1`, [the-shop/mitnc](https://github.com/the-shop/mitnc)) — Copyright (c) 2026-2027 Hamza Ba-mohammed.
