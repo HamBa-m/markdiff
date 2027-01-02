@@ -6,7 +6,7 @@
   <title>MarkDiff — Research Paper Drafting &amp; Diff Tracker</title>
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
   <link rel="stylesheet" href="/static/vendor/hljs/github.min.css" />
-  <link rel="stylesheet" href="/static/css/styles.css?v=10" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=11" />
 </head>
 <body>
   <header class="menubar" id="menubar">
@@ -69,6 +69,10 @@
       </select>
       <span id="word-count" class="diff-summary" title="Total prose word count across all blocks">0 words</span>
       <span id="diff-summary" class="diff-summary"></span>
+      <button id="btn-status-pill" class="status-pill-btn status-checking" type="button" title="Check server, pdflatex, bibtex, and git status">
+        <i class="status-dot"></i>
+        <span id="status-pill-label">Checking…</span>
+      </button>
     </div>
   </div>
 
@@ -137,6 +141,6 @@
   <script src="/static/vendor/katex/katex.min.js"></script>
   <script src="/static/vendor/marked/marked.umd.js"></script>
   <script src="/static/vendor/hljs/highlight.min.js"></script>
-  <script type="module" src="/static/js/app.js?v=21"></script>
+  <script type="module" src="/static/js/app.js?v=22"></script>
 </body>
 </html>

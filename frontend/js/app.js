@@ -81,6 +81,8 @@ const els = {
   btnUndo: document.getElementById("btn-undo"),
   btnRedo: document.getElementById("btn-redo"),
   btnAddBlock: document.getElementById("btn-add-block"),
+  btnStatusPill: document.getElementById("btn-status-pill"),
+  statusPillLabel: document.getElementById("status-pill-label"),
   figureInput: document.getElementById("figure-file-input"),
   tableInput: document.getElementById("table-file-input"),
   modalBackdrop: document.getElementById("modal-backdrop"),
@@ -1892,6 +1894,164 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = "";
   }
 });
+
+// ── Live System Status Checker (App, pdflatex, bibtex, git) ────────────────
+let lastHealthData = null;
+let lastHealthLatencyMs = null;
+let lastHealthError = null;
+
+function formatUptime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+function updateStatusPill() {
+  if (!els.btnStatusPill || !els.statusPillLabel) return;
+  els.btnStatusPill.classList.remove("status-ok", "status-warn", "status-err", "status-checking");
+  if (lastHealthError || !lastHealthData) {
+    els.btnStatusPill.classList.add("status-err");
+    els.statusPillLabel.textContent = "Offline";
+    els.btnStatusPill.title = lastHealthError || "App server unreachable";
+    return;
+  }
+  const hasPdf = Boolean(lastHealthData.pdflatex?.available ?? lastHealthData.pdflatex_available);
+  const hasGit = Boolean(lastHealthData.git?.available ?? true);
+  if (hasPdf && hasGit) {
+    els.btnStatusPill.classList.add("status-ok");
+    els.statusPillLabel.textContent = "Online";
+    els.btnStatusPill.title = `Server OK (${lastHealthLatencyMs}ms) · pdflatex & git ready`;
+  } else {
+    els.btnStatusPill.classList.add("status-warn");
+    const missing = [];
+    if (!hasPdf) missing.push("pdflatex");
+    if (!hasGit) missing.push("git");
+    els.statusPillLabel.textContent = missing.length ? `No ${missing[0]}` : "Limited";
+    els.btnStatusPill.title = `Server OK · Missing: ${missing.join(", ")}`;
+  }
+}
+
+async function checkServerStatus() {
+  const t0 = performance.now();
+  try {
+    const data = await api.getHealth();
+    lastHealthLatencyMs = Math.round(performance.now() - t0);
+    lastHealthData = data;
+    lastHealthError = null;
+  } catch (err) {
+    lastHealthLatencyMs = null;
+    lastHealthData = null;
+    lastHealthError = err?.message || "Server unreachable";
+  }
+  updateStatusPill();
+  return lastHealthData;
+}
+
+function renderStatusRow(name, ok, detail, sub = "") {
+  const row = document.createElement("div");
+  row.className = "sys-status-row";
+  const left = document.createElement("div");
+  left.className = "sys-status-left";
+  const dot = document.createElement("i");
+  dot.className = `status-dot ${ok ? "dot-ok" : "dot-err"}`;
+  const title = document.createElement("strong");
+  title.textContent = name;
+  left.append(dot, title);
+
+  const right = document.createElement("div");
+  right.className = "sys-status-right";
+  const badge = document.createElement("span");
+  badge.className = `sys-status-badge ${ok ? "badge-ok" : "badge-err"}`;
+  badge.textContent = detail;
+  right.appendChild(badge);
+  if (sub) {
+    const subEl = document.createElement("div");
+    subEl.className = "sys-status-sub";
+    subEl.textContent = sub;
+    right.appendChild(subEl);
+  }
+  row.append(left, right);
+  return row;
+}
+
+async function openServerStatusModal() {
+  await checkServerStatus();
+  const body = document.createElement("div");
+  body.className = "sys-status-list";
+
+  const populate = () => {
+    body.innerHTML = "";
+    if (lastHealthError || !lastHealthData) {
+      body.appendChild(
+        renderStatusRow("App Server", false, "Offline", lastHealthError || "Unreachable")
+      );
+      return;
+    }
+    const d = lastHealthData;
+    body.appendChild(
+      renderStatusRow(
+        "App Server",
+        true,
+        `Online · ${lastHealthLatencyMs}ms`,
+        `Uptime: ${formatUptime(d.uptime_seconds)} · Workspace: ${d.workspace}`
+      )
+    );
+    body.appendChild(
+      renderStatusRow(
+        "pdflatex",
+        Boolean(d.pdflatex?.available),
+        d.pdflatex?.available ? "Available" : "Missing",
+        d.pdflatex?.version || d.pdflatex?.path || "Install MiKTeX / TeX Live or set override in Settings"
+      )
+    );
+    body.appendChild(
+      renderStatusRow(
+        "bibtex",
+        Boolean(d.bibtex?.available),
+        d.bibtex?.available ? "Available" : "Missing",
+        d.bibtex?.version || d.bibtex?.path || "Needed only when a .bst Bibliography Style is selected"
+      )
+    );
+    body.appendChild(
+      renderStatusRow(
+        "git",
+        Boolean(d.git?.available),
+        d.git?.available ? "Available" : "Missing",
+        d.git?.version || d.git?.path || "Install Git to enable commits, diffs, and revert"
+      )
+    );
+    body.appendChild(
+      renderStatusRow(
+        "Active Templates",
+        true,
+        d.active_template || "Default (Standard Article)",
+        `Bibliography: ${d.active_bib_style || "Built-in (thebibliography)"}`
+      )
+    );
+  };
+
+  populate();
+
+  const recheckBtn = makeBtn("Re-check", "mb-btn mb-primary", async () => {
+    recheckBtn.disabled = true;
+    await checkServerStatus();
+    populate();
+    recheckBtn.disabled = false;
+  });
+
+  openModal("System Status", [body], [recheckBtn, makeBtn("Close", "mb-btn", closeModal)]);
+}
+
+if (els.btnStatusPill) {
+  els.btnStatusPill.addEventListener("click", openServerStatusModal);
+  checkServerStatus();
+  setInterval(() => {
+    if (!document.hidden) checkServerStatus();
+  }, 30000);
+}
 
 // Global error handlers so unexpected client errors are never silently swallowed.
 window.addEventListener("error", (e) => {

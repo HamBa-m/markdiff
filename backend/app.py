@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -332,13 +334,49 @@ def create_app(
         safe = normalize_md_filename(filename)
         return [safe, storage.relative_manifest_path(safe)]
 
+    started_at = time.monotonic()
+
+    def _probe_tool(executable: str | None) -> dict[str, object]:
+        if not executable:
+            return {"available": False, "path": None, "version": None}
+        version_line: str | None = None
+        try:
+            proc = subprocess.run(
+                [executable, "--version"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=3,
+            )
+            out = (proc.stdout or proc.stderr or "").strip()
+            if out:
+                version_line = out.splitlines()[0][:140]
+        except Exception:
+            version_line = None
+        return {"available": True, "path": executable, "version": version_line}
+
     @app.get("/api/health")
     def health() -> dict[str, object]:
         cur = _current_settings()
+        pdflatex_bin = find_pdflatex(cur.pdflatex_path)
+        bibtex_bin = shutil.which("bibtex")
+        git_bin = shutil.which("git")
+        main_tpl, bib_tpl = _resolve_active_templates(cur)
         return {
             "status": "ok",
             "workspace": str(ws),
-            "pdflatex_available": find_pdflatex(cur.pdflatex_path) is not None,
+            "uptime_seconds": round(time.monotonic() - started_at, 1),
+            "pdflatex_available": pdflatex_bin is not None,
+            "pdflatex": _probe_tool(pdflatex_bin),
+            "bibtex": _probe_tool(bibtex_bin),
+            "git": _probe_tool(git_bin),
+            "active_template": (
+                main_tpl["name"] if main_tpl else "Default (Standard Article)"
+            ),
+            "active_bib_style": (
+                bib_tpl["name"] if bib_tpl else "Built-in (thebibliography)"
+            ),
             "git_head": git.head_commit(),
         }
 
