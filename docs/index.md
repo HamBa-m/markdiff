@@ -3,7 +3,7 @@
 **MarkDiff** is a lightweight, **100% offline** web application for drafting research papers in Markdown with visual 4-color diff tracking, Jupyter-style titled blocks, isolated per-draft Git repositories, scientific notation rendering, venue LaTeX/PDF export, and interactive LaTeX math assistance.
 
 - **Repository:** [github.com/HamBa-m/markdiff](https://github.com/HamBa-m/markdiff)
-- **Latest Release:** [v0.4.0](https://github.com/HamBa-m/markdiff/releases/tag/v0.4.0)
+- **Latest Release:** [v0.5.0](https://github.com/HamBa-m/markdiff/releases/tag/v0.5.0)
 - **License:** [MITNC-1.1](https://github.com/HamBa-m/markdiff/blob/main/LICENSE) (`LicenseRef-MITNC-1.1`)
 
 ![MarkDiff Demo](assets/demo.gif)

@@ -1,6 +1,6 @@
 [project]
 name = "markdiff"
-version = "0.4.0"
+version = "0.5.0"
 description = "Lightweight offline web application for drafting research papers in Markdown with visual diff tracking and Git versioning."
 requires-python = ">=3.10"
 
