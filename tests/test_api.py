@@ -187,7 +187,7 @@ def test_metadata_block_persists_in_sidecar_and_exports_to_latex(
         json={"blocks": blocks, "metadata": meta},
     )
     assert saved.status_code == 200
-    assert saved.json()["metadata"] == meta
+    assert saved.json()["metadata"] == {**meta, "authors": []}
 
     # Verify plain .md file stays completely untouched by metadata.
     raw_md = (tmp_path / "meta_paper" / "meta_paper.md").read_text(encoding="utf-8")

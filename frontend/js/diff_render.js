@@ -35,13 +35,13 @@ function rewriteFigureUrls(html, figuresBase = "/figures/") {
 function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
   // Extract fenced code blocks and math BEFORE calling marked so math isn't mangled.
   const placeholders = [];
-  const stash = (html) => {
+  const stash = (html, raw = "") => {
     const token = `@@MARKDIFF_PH_${placeholders.length}@@`;
-    placeholders.push(html);
+    placeholders.push({ html, raw });
     return token;
   };
 
-  let text = rawMarkdown.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+  let text = rawMarkdown.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (full, lang, code) => {
     let highlighted = escapeHtml(code);
     if (typeof window.hljs !== "undefined") {
       try {
@@ -54,15 +54,18 @@ function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
         // Keep escaped plain code on highlighter error.
       }
     }
-    return stash(`<pre><code class="hljs language-${escapeHtml(lang || "text")}">${highlighted}</code></pre>`);
+    return stash(
+      `<pre><code class="hljs language-${escapeHtml(lang || "text")}">${highlighted}</code></pre>`,
+      full
+    );
   });
 
-  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
-    return stash(renderKatexSafe(math.trim(), true));
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (full, math) => {
+    return stash(renderKatexSafe(math.trim(), true), full);
   });
 
-  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (_, math) => {
-    return stash(renderKatexSafe(math, false));
+  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (full, math) => {
+    return stash(renderKatexSafe(math, false), full);
   });
 
   let html = typeof window.marked !== "undefined" ? window.marked.parse(text) : `<p>${escapeHtml(text)}</p>`;
@@ -70,8 +73,17 @@ function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
   // Ensure relative figures/... paths resolve to the active project or legacy /figures/.
   html = rewriteFigureUrls(html, figuresBase);
 
-  placeholders.forEach((value, idx) => {
-    html = html.replace(`@@MARKDIFF_PH_${idx}@@`, value);
+  // Never inject KaTeX HTML spans inside HTML attributes (e.g. <img alt="...">),
+  // which breaks the closing quote and spills the rest of the caption into the DOM.
+  html = html.replace(/<img\b[^>]*>/gi, (imgTag) =>
+    imgTag.replace(/@@MARKDIFF_PH_(\d+)@@/g, (_, idxStr) => {
+      const entry = placeholders[Number(idxStr)];
+      return entry ? escapeHtml(entry.raw || "") : "";
+    })
+  );
+
+  placeholders.forEach((entry, idx) => {
+    html = html.replace(`@@MARKDIFF_PH_${idx}@@`, entry.html);
   });
 
   return html;
