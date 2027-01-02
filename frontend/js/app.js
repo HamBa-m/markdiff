@@ -414,13 +414,18 @@ function renderEditor() {
       const detailsRow = document.createElement("div");
       detailsRow.className = "author-details-row";
 
+      const autoSizeMeta = (el) => {
+        el.style.height = "auto";
+        el.style.height = `${Math.max(32, el.scrollHeight)}px`;
+      };
+
       const affLbl = document.createElement("label");
       affLbl.className = "metadata-field";
       const affSp = document.createElement("span");
       affSp.textContent = "Affiliations (one per line)";
       const affTa = document.createElement("textarea");
       affTa.className = "meta-small-ta";
-      affTa.rows = Math.max(1, (entry.affiliations || []).length || 1);
+      affTa.rows = 1;
       affTa.placeholder = "University / Lab, City, Country";
       affTa.value = (entry.affiliations || []).join("\n");
       affTa.addEventListener("input", () => {
@@ -428,7 +433,7 @@ function renderEditor() {
           .split(/\r?\n/)
           .map((s) => s.trim())
           .filter(Boolean);
-        affTa.rows = Math.max(1, affTa.value.split(/\r?\n/).length);
+        autoSizeMeta(affTa);
         onMetaInput();
       });
       affLbl.append(affSp, affTa);
@@ -439,7 +444,7 @@ function renderEditor() {
       emSp.textContent = "Emails (one per line)";
       const emTa = document.createElement("textarea");
       emTa.className = "meta-small-ta";
-      emTa.rows = Math.max(1, (entry.emails || []).length || 1);
+      emTa.rows = 1;
       emTa.placeholder = "author@university.edu";
       emTa.value = (entry.emails || []).join("\n");
       emTa.addEventListener("input", () => {
@@ -447,7 +452,7 @@ function renderEditor() {
           .split(/\r?\n/)
           .map((s) => s.trim())
           .filter(Boolean);
-        emTa.rows = Math.max(1, emTa.value.split(/\r?\n/).length);
+        autoSizeMeta(emTa);
         onMetaInput();
       });
       emLbl.append(emSp, emTa);
@@ -455,6 +460,10 @@ function renderEditor() {
       detailsRow.append(affLbl, emLbl);
       row.append(topRow, detailsRow);
       authorsListEl.appendChild(row);
+      requestAnimationFrame(() => {
+        autoSizeMeta(affTa);
+        autoSizeMeta(emTa);
+      });
     });
   };
 

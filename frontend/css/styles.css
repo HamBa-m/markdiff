@@ -1780,8 +1780,9 @@ body,
 
 .meta-small-ta {
   width: 100%;
-  resize: vertical;
-  min-height: 30px;
+  resize: none;
+  overflow: hidden;
+  min-height: 32px;
   padding: 5px 8px;
   font-family: var(--mono);
   font-size: 11.5px;
