@@ -1279,8 +1279,8 @@ els.btnTemplates.addEventListener("click", async () => {
           <input id="tpl-up-opts" type="text" placeholder="e.g. conference, sigconf (leave blank if none)" />
         </div>
         <div class="form-field">
-          <label>Custom Preamble (optional — e.g. \pdfpagewidth, \usepackage{times}, \linenumbers, \pdfinfo)</label>
-          <textarea id="tpl-up-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\pdfpagewidth=8.5in&#10;\pdfpageheight=11in&#10;\usepackage{times}&#10;\usepackage[switch]{lineno}\linenumbers"></textarea>
+          <label>Custom Preamble (optional — e.g. \\pdfpagewidth, \\usepackage{times}, \\linenumbers, \\pdfinfo)</label>
+          <textarea id="tpl-up-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\\pdfpagewidth=8.5in&#10;\\pdfpageheight=11in&#10;\\usepackage{times}&#10;\\usepackage[switch]{lineno}\\linenumbers"></textarea>
         </div>
         <div class="template-form-actions"></div>
       `;
@@ -1342,8 +1342,8 @@ els.btnTemplates.addEventListener("click", async () => {
           <input id="tpl-ed-opts" type="text" placeholder="e.g. conference, sigconf" />
         </div>
         <div class="form-field">
-          <label>Custom Preamble (optional — e.g. \pdfpagewidth, \usepackage{times}, \linenumbers, \pdfinfo)</label>
-          <textarea id="tpl-ed-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\pdfpagewidth=8.5in&#10;\pdfpageheight=11in&#10;\usepackage{times}&#10;\usepackage[switch]{lineno}\linenumbers"></textarea>
+          <label>Custom Preamble (optional — e.g. \\pdfpagewidth, \\usepackage{times}, \\linenumbers, \\pdfinfo)</label>
+          <textarea id="tpl-ed-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\\pdfpagewidth=8.5in&#10;\\pdfpageheight=11in&#10;\\usepackage{times}&#10;\\usepackage[switch]{lineno}\\linenumbers"></textarea>
         </div>
         <div class="template-form-actions"></div>
       `;
