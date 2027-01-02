@@ -7,6 +7,6 @@
 
 - **Project**
   - [GitHub Repository](https://github.com/HamBa-m/markdiff)
-  - [Releases (v0.4.0)](https://github.com/HamBa-m/markdiff/releases/tag/v0.4.0)
+  - [Releases (v0.5.0)](https://github.com/HamBa-m/markdiff/releases/tag/v0.5.0)
   - [Changelog](https://github.com/HamBa-m/markdiff/blob/main/CHANGELOG.md)
   - [License (MITNC-1.1)](https://github.com/HamBa-m/markdiff/blob/main/LICENSE)
