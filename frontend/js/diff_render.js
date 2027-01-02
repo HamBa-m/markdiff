@@ -32,6 +32,36 @@ function rewriteFigureUrls(html, figuresBase = "/figures/") {
   return html.replace(/src="figures\//g, `src="${figuresBase}`);
 }
 
+function enhanceImagesWithCaptions(html) {
+  // Wrap standalone <img alt="..."> elements into <figure> + <figcaption>
+  // so figure captions (including inline $math$ and **bold**) render visibly,
+  // matching LaTeX \begin{figure}...\caption{...}\end{figure}.
+  const renderCaption = (rawAlt) => {
+    const decoded = rawAlt
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+    // Render **bold**, *italic*, and $math$ safely inside the caption.
+    let out = decoded.replace(
+      /\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g,
+      (_, tex) => renderKatexSafe(tex, false)
+    );
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    return out;
+  };
+
+  return html.replace(
+    /<p>\s*(<img\b[^>]*alt="([^"]+)"[^>]*>)\s*<\/p>/gi,
+    (_, imgTag, altText) => {
+      if (!altText.trim()) return `<p>${imgTag}</p>`;
+      return `<figure class="preview-figure">${imgTag}<figcaption>${renderCaption(altText)}</figcaption></figure>`;
+    }
+  );
+}
+
 function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
   // Extract fenced code blocks and math BEFORE calling marked so math isn't mangled.
   const placeholders = [];
@@ -86,7 +116,7 @@ function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
     html = html.replace(`@@MARKDIFF_PH_${idx}@@`, entry.html);
   });
 
-  return html;
+  return enhanceImagesWithCaptions(html);
 }
 
 function wrapProseWithSpan(text, kind, titleAttr) {
@@ -233,7 +263,7 @@ function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
     html = html.replace(`MARKDIFFPH${idx}ENDPH`, entry.html);
   });
 
-  return html;
+  return enhanceImagesWithCaptions(html);
 }
 
 function hasInlineEdits(blockDiff) {

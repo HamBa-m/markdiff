@@ -1831,3 +1831,24 @@ body,
 .block-card.collapsed .block-card-header {
   border-bottom: none;
 }
+
+/* ── Rendered Figure Captions in Live Output ─────────────────────────────── */
+.preview-content figure.preview-figure {
+  margin: 14px 0;
+  text-align: center;
+}
+
+.preview-content figure.preview-figure img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.preview-content figure.preview-figure figcaption {
+  margin-top: 7px;
+  font-size: 0.88em;
+  line-height: 1.5;
+  color: var(--text-muted);
+  text-align: justify;
+}
