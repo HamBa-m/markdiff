@@ -1667,3 +1667,188 @@ body,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ── Global Templates Registry & Project List Actions ───────────────────── */
+.list-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.small-btn.danger-text {
+  color: var(--diff-del);
+}
+
+.small-btn.danger-text:hover {
+  border-color: var(--diff-del);
+}
+
+.template-meta-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-muted);
+}
+
+.template-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.template-chip-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tpl-type-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.tpl-type-badge.tpl-type-main {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.tpl-type-badge.tpl-type-bib {
+  color: #16a34a;
+  border-color: color-mix(in srgb, #16a34a 45%, transparent);
+  background: color-mix(in srgb, #16a34a 10%, transparent);
+}
+
+/* ── Multi-Author Metadata Card & Hero ───────────────────────────────────── */
+.authors-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.authors-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.author-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-muted);
+}
+
+.author-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.author-card-top input {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.author-details-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+}
+
+.meta-small-ta {
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  min-height: 32px;
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.paper-hero-authors {
+  margin-top: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.paper-hero-affiliations {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.paper-hero-emails {
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* ── Collapsible Blocks ([0] Metadata, [1..N] Draft Blocks, [R] References) ─ */
+.collapse-btn .md-icon {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.block-card.collapsed .collapse-btn .md-icon {
+  transform: rotate(-90deg);
+}
+
+.block-card.collapsed .block-textarea,
+.block-card.collapsed .metadata-fields {
+  display: none;
+}
+
+.block-card.collapsed .block-card-header {
+  border-bottom: none;
+}
+
+/* ── Rendered Figure Captions in Live Output ─────────────────────────────── */
+.preview-content figure.preview-figure {
+  margin: 14px 0;
+  text-align: center;
+}
+
+.preview-content figure.preview-figure img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.preview-content figure.preview-figure figcaption {
+  margin-top: 7px;
+  font-size: 0.88em;
+  line-height: 1.5;
+  color: var(--text-muted);
+  text-align: justify;
+}

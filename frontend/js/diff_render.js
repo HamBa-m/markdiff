@@ -32,16 +32,46 @@ function rewriteFigureUrls(html, figuresBase = "/figures/") {
   return html.replace(/src="figures\//g, `src="${figuresBase}`);
 }
 
+function enhanceImagesWithCaptions(html) {
+  // Wrap standalone <img alt="..."> elements into <figure> + <figcaption>
+  // so figure captions (including inline $math$ and **bold**) render visibly,
+  // matching LaTeX \begin{figure}...\caption{...}\end{figure}.
+  const renderCaption = (rawAlt) => {
+    const decoded = rawAlt
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+    // Render **bold**, *italic*, and $math$ safely inside the caption.
+    let out = decoded.replace(
+      /\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g,
+      (_, tex) => renderKatexSafe(tex, false)
+    );
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    return out;
+  };
+
+  return html.replace(
+    /<p>\s*(<img\b[^>]*alt="([^"]+)"[^>]*>)\s*<\/p>/gi,
+    (_, imgTag, altText) => {
+      if (!altText.trim()) return `<p>${imgTag}</p>`;
+      return `<figure class="preview-figure">${imgTag}<figcaption>${renderCaption(altText)}</figcaption></figure>`;
+    }
+  );
+}
+
 function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
   // Extract fenced code blocks and math BEFORE calling marked so math isn't mangled.
   const placeholders = [];
-  const stash = (html) => {
+  const stash = (html, raw = "") => {
     const token = `@@MARKDIFF_PH_${placeholders.length}@@`;
-    placeholders.push(html);
+    placeholders.push({ html, raw });
     return token;
   };
 
-  let text = rawMarkdown.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+  let text = rawMarkdown.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (full, lang, code) => {
     let highlighted = escapeHtml(code);
     if (typeof window.hljs !== "undefined") {
       try {
@@ -54,15 +84,18 @@ function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
         // Keep escaped plain code on highlighter error.
       }
     }
-    return stash(`<pre><code class="hljs language-${escapeHtml(lang || "text")}">${highlighted}</code></pre>`);
+    return stash(
+      `<pre><code class="hljs language-${escapeHtml(lang || "text")}">${highlighted}</code></pre>`,
+      full
+    );
   });
 
-  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
-    return stash(renderKatexSafe(math.trim(), true));
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (full, math) => {
+    return stash(renderKatexSafe(math.trim(), true), full);
   });
 
-  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (_, math) => {
-    return stash(renderKatexSafe(math, false));
+  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (full, math) => {
+    return stash(renderKatexSafe(math, false), full);
   });
 
   let html = typeof window.marked !== "undefined" ? window.marked.parse(text) : `<p>${escapeHtml(text)}</p>`;
@@ -70,11 +103,20 @@ function renderMathAndCodeInHtml(rawMarkdown, figuresBase = "/figures/") {
   // Ensure relative figures/... paths resolve to the active project or legacy /figures/.
   html = rewriteFigureUrls(html, figuresBase);
 
-  placeholders.forEach((value, idx) => {
-    html = html.replace(`@@MARKDIFF_PH_${idx}@@`, value);
+  // Never inject KaTeX HTML spans inside HTML attributes (e.g. <img alt="...">),
+  // which breaks the closing quote and spills the rest of the caption into the DOM.
+  html = html.replace(/<img\b[^>]*>/gi, (imgTag) =>
+    imgTag.replace(/@@MARKDIFF_PH_(\d+)@@/g, (_, idxStr) => {
+      const entry = placeholders[Number(idxStr)];
+      return entry ? escapeHtml(entry.raw || "") : "";
+    })
+  );
+
+  placeholders.forEach((entry, idx) => {
+    html = html.replace(`@@MARKDIFF_PH_${idx}@@`, entry.html);
   });
 
-  return html;
+  return enhanceImagesWithCaptions(html);
 }
 
 function wrapProseWithSpan(text, kind, titleAttr) {
@@ -128,15 +170,15 @@ function extractMathAndCode(rawText, stash, kind = "legacy", titleAttr = "") {
   };
 
   let text = rawText.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (full) => {
-    return stash(renderCodeBlockHtml(full, kind, titleAttr));
+    return stash(renderCodeBlockHtml(full, kind, titleAttr), full);
   });
 
-  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
-    return stash(wrapHtml(renderKatexSafe(math.trim(), true), true));
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (full, math) => {
+    return stash(wrapHtml(renderKatexSafe(math.trim(), true), true), full);
   });
 
-  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (_, math) => {
-    return stash(wrapHtml(renderKatexSafe(math, false), false));
+  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (full, math) => {
+    return stash(wrapHtml(renderKatexSafe(math, false), false), full);
   });
 
   return text;
@@ -146,9 +188,9 @@ function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
   // Build Markdown with inline diff <span> tags and stashed math/code placeholders,
   // then run marked so headings, bold, lists, math, and code ALL stay rendered!
   const placeholders = [];
-  const stash = (html) => {
+  const stash = (html, raw = "") => {
     const token = `MARKDIFFPH${placeholders.length}ENDPH`;
-    placeholders.push(html);
+    placeholders.push({ html, raw });
     return token;
   };
 
@@ -208,11 +250,20 @@ function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
 
   html = rewriteFigureUrls(html, figuresBase);
 
-  placeholders.forEach((value, idx) => {
-    html = html.replace(`MARKDIFFPH${idx}ENDPH`, value);
+  // Never inject KaTeX HTML spans inside HTML attributes (e.g. <img alt="...">),
+  // which breaks the closing quote and spills the rest of the caption into the DOM.
+  html = html.replace(/<img\b[^>]*>/gi, (imgTag) =>
+    imgTag.replace(/MARKDIFFPH(\d+)ENDPH/g, (_, idxStr) => {
+      const entry = placeholders[Number(idxStr)];
+      return entry ? escapeHtml(entry.raw || "") : "";
+    })
+  );
+
+  placeholders.forEach((entry, idx) => {
+    html = html.replace(`MARKDIFFPH${idx}ENDPH`, entry.html);
   });
 
-  return html;
+  return enhanceImagesWithCaptions(html);
 }
 
 function hasInlineEdits(blockDiff) {
@@ -239,14 +290,91 @@ export function renderPreviewBlocks(
     titleEl.textContent = metadata.title || "Untitled Paper";
     hero.appendChild(titleEl);
 
-    const metaRow = document.createElement("div");
-    metaRow.className = "paper-hero-meta";
-    const parts = [];
-    if (metadata.author) parts.push(metadata.author);
-    if (metadata.email) parts.push(metadata.email);
-    if (metadata.date) parts.push(metadata.date);
-    metaRow.textContent = parts.join("  ·  ") || "Draft";
-    hero.appendChild(metaRow);
+    const authorsArr = Array.isArray(metadata.authors)
+      ? metadata.authors.filter(
+          (a) =>
+            (a?.name || "").trim() ||
+            (a?.affiliations || []).some((x) => x.trim()) ||
+            (a?.emails || []).some((x) => x.trim())
+        )
+      : [];
+
+    if (authorsArr.length > 0) {
+      const affIndex = new Map();
+      const affList = [];
+      for (const a of authorsArr) {
+        for (const rawAff of a.affiliations || []) {
+          const aff = rawAff.trim();
+          if (aff && !affIndex.has(aff)) {
+            affIndex.set(aff, affList.length + 1);
+            affList.push(aff);
+          }
+        }
+      }
+      const showNums = affList.length > 1 || authorsArr.length > 1;
+      const authorsRow = document.createElement("div");
+      authorsRow.className = "paper-hero-authors";
+      authorsArr.forEach((a, i) => {
+        if (i > 0) authorsRow.appendChild(document.createTextNode(", "));
+        const sp = document.createElement("span");
+        sp.textContent = (a.name || "").trim() || "Author";
+        const nums = (a.affiliations || [])
+          .map((x) => affIndex.get(x.trim()))
+          .filter(Boolean);
+        if (showNums && nums.length) {
+          const sup = document.createElement("sup");
+          sup.textContent = nums.join(",");
+          sp.appendChild(sup);
+        }
+        authorsRow.appendChild(sp);
+      });
+      hero.appendChild(authorsRow);
+
+      if (affList.length) {
+        const affBox = document.createElement("div");
+        affBox.className = "paper-hero-affiliations";
+        affList.forEach((aff, i) => {
+          const line = document.createElement("div");
+          if (showNums) {
+            const sup = document.createElement("sup");
+            sup.textContent = String(i + 1);
+            line.appendChild(sup);
+          }
+          line.appendChild(document.createTextNode(aff));
+          affBox.appendChild(line);
+        });
+        hero.appendChild(affBox);
+      }
+
+      const allEmails = [];
+      for (const a of authorsArr) {
+        for (const rawEm of a.emails || []) {
+          const em = rawEm.trim();
+          if (em && !allEmails.includes(em)) allEmails.push(em);
+        }
+      }
+      if (allEmails.length) {
+        const emRow = document.createElement("div");
+        emRow.className = "paper-hero-emails";
+        emRow.textContent = allEmails.join(", ");
+        hero.appendChild(emRow);
+      }
+      if (metadata.date) {
+        const dateRow = document.createElement("div");
+        dateRow.className = "paper-hero-meta";
+        dateRow.textContent = metadata.date;
+        hero.appendChild(dateRow);
+      }
+    } else {
+      const metaRow = document.createElement("div");
+      metaRow.className = "paper-hero-meta";
+      const parts = [];
+      if (metadata.author) parts.push(metadata.author);
+      if (metadata.email) parts.push(metadata.email);
+      if (metadata.date) parts.push(metadata.date);
+      metaRow.textContent = parts.join("  ·  ") || "Draft";
+      hero.appendChild(metaRow);
+    }
 
     container.appendChild(hero);
   }

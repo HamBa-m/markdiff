@@ -181,32 +181,48 @@ export async function uploadFigure(file, projectId = null) {
   return res.json();
 }
 
-export async function listTemplates(projectId = null) {
-  const url = projectId
-    ? `/api/projects/${encodeURIComponent(projectId)}/templates`
-    : "/api/templates";
-  const res = await request(url);
+export async function renameProject(projectId, newName) {
+  const res = await request(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: newName }),
+  });
   return res.json();
 }
 
-export async function uploadTemplate(file, projectId = null) {
-  const url = projectId
-    ? `/api/projects/${encodeURIComponent(projectId)}/templates`
-    : "/api/templates";
+export async function listTemplates() {
+  const res = await request("/api/templates");
+  return res.json();
+}
+
+export async function uploadTemplate(
+  file,
+  { name = "", type = "", options = "", preamble = "" } = {}
+) {
   const form = new FormData();
   form.append("file", file);
-  const res = await request(url, {
+  if (name) form.append("name", name);
+  if (type) form.append("type", type);
+  if (options) form.append("options", options);
+  if (preamble) form.append("preamble", preamble);
+  const res = await request("/api/templates", {
     method: "POST",
     body: form,
   });
   return res.json();
 }
 
-export async function deleteTemplate(filename, projectId = null) {
-  const url = projectId
-    ? `/api/projects/${encodeURIComponent(projectId)}/templates/${encodeURIComponent(filename)}`
-    : `/api/templates/${encodeURIComponent(filename)}`;
-  const res = await request(url, {
+export async function updateTemplate(filename, { name, type, options, preamble }) {
+  const res = await request(`/api/templates/${encodeURIComponent(filename)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, type, options, preamble }),
+  });
+  return res.json();
+}
+
+export async function deleteTemplate(filename) {
+  const res = await request(`/api/templates/${encodeURIComponent(filename)}`, {
     method: "DELETE",
   });
   return res.json();
@@ -225,6 +241,7 @@ export async function exportLatex(
     if (metadata.author) body.author = metadata.author;
     if (metadata.email !== undefined) body.email = metadata.email;
     if (metadata.date !== undefined) body.date = metadata.date;
+    if (Array.isArray(metadata.authors)) body.authors = metadata.authors;
   }
   if (referencesBib !== null) body.references_bib = referencesBib;
   const res = await request(`${docBase(filename, projectId)}/export/latex`, {
@@ -248,6 +265,7 @@ export async function exportPdf(
     if (metadata.author) body.author = metadata.author;
     if (metadata.email !== undefined) body.email = metadata.email;
     if (metadata.date !== undefined) body.date = metadata.date;
+    if (Array.isArray(metadata.authors)) body.authors = metadata.authors;
   }
   if (referencesBib !== null) body.references_bib = referencesBib;
   const res = await request(`${docBase(filename, projectId)}/export/pdf`, {

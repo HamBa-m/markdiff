@@ -1,5 +1,5 @@
-import * as api from "./api.js?v=3";
-import { renderPreviewBlocks } from "./diff_render.js?v=2";
+import * as api from "./api.js?v=6";
+import { renderPreviewBlocks } from "./diff_render.js?v=6";
 import { createScrollSync } from "./scroll_sync.js?v=2";
 import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
 import { createNotificationCenter } from "./notifications.js?v=1";
@@ -10,7 +10,7 @@ import {
   makeSlicedTitle,
 } from "./block_slice.js?v=1";
 import { createHistoryStack } from "./undo_redo.js?v=1";
-import { makeIconBtn } from "./icons.js?v=1";
+import { makeIconBtn } from "./icons.js?v=2";
 import {
   parseTsvToMarkdownTable,
   extractImageFileFromDataTransfer,
@@ -313,6 +313,53 @@ function renderEditor() {
     return;
   }
 
+  const collapsedKey = `markdiff_collapsed_${state.projectId || state.filename || "default"}`;
+  const loadCollapsed = () => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(collapsedKey) || "[]"));
+    } catch (_) {
+      return new Set();
+    }
+  };
+  const saveCollapsed = (set) => {
+    try {
+      localStorage.setItem(collapsedKey, JSON.stringify(Array.from(set)));
+    } catch (_) {
+      // ignore storage quota errors
+    }
+  };
+  const collapsedSet = loadCollapsed();
+
+  const makeCollapseBtn = (cardEl, blockId) => {
+    const isCollapsed = collapsedSet.has(blockId);
+    if (isCollapsed) cardEl.classList.add("collapsed");
+    const btn = makeIconBtn("chevronDown", "", "icon-btn icon-only collapse-btn", () => {
+      const nowCollapsed = cardEl.classList.toggle("collapsed");
+      if (nowCollapsed) {
+        collapsedSet.add(blockId);
+      } else {
+        collapsedSet.delete(blockId);
+        // Re-measure textareas when expanding so auto-height is accurate.
+        requestAnimationFrame(() => {
+          for (const ta of cardEl.querySelectorAll(".block-textarea")) {
+            autoSize(ta);
+          }
+          for (const mta of cardEl.querySelectorAll(".meta-small-ta")) {
+            mta.style.height = "auto";
+            mta.style.height = `${Math.max(32, mta.scrollHeight)}px`;
+          }
+        });
+      }
+      btn.title = nowCollapsed ? "Expand block" : "Collapse block";
+      btn.setAttribute("aria-expanded", String(!nowCollapsed));
+      saveCollapsed(collapsedSet);
+    }, 14);
+    btn.title = isCollapsed ? "Expand block" : "Collapse block";
+    btn.setAttribute("aria-label", "Toggle block visibility");
+    btn.setAttribute("aria-expanded", String(!isCollapsed));
+    return btn;
+  };
+
   // Persistent pinned [0] Paper Metadata block (undeletable, always first).
   const metaCard = document.createElement("div");
   metaCard.className = "block-card metadata-card";
@@ -325,52 +372,157 @@ function renderEditor() {
     <span style="flex:1;font-size:13px;font-weight:600;">Paper Title &amp; Metadata</span>
     <span class="status-pill pill-edit">PINNED</span>
   `;
+  metaHeader.insertBefore(makeCollapseBtn(metaCard, "__metadata__"), metaHeader.firstChild);
+
+  // Normalize legacy single-author metadata into the authors array cleanly.
+  if (!Array.isArray(state.metadata.authors) || state.metadata.authors.length === 0) {
+    state.metadata.authors = [
+      {
+        name: state.metadata.author || "",
+        affiliations: [],
+        emails: state.metadata.email ? [state.metadata.email] : [],
+      },
+    ];
+  }
 
   const metaFields = document.createElement("div");
   metaFields.className = "metadata-fields";
   metaFields.innerHTML = `
-    <label class="metadata-field">
-      <span>Title</span>
-      <input id="meta-title-input" type="text" placeholder="Enter paper title..." />
-    </label>
-    <div class="metadata-row">
-      <label class="metadata-field">
-        <span>Author</span>
-        <input id="meta-author-input" type="text" placeholder="Author name" />
+    <div class="metadata-row metadata-title-row">
+      <label class="metadata-field" style="flex:3">
+        <span>Title</span>
+        <input id="meta-title-input" type="text" placeholder="Enter paper title..." />
       </label>
-      <label class="metadata-field">
-        <span>Author Email</span>
-        <input id="meta-email-input" type="email" placeholder="author@university.edu" />
-      </label>
-      <label class="metadata-field">
+      <label class="metadata-field" style="flex:1">
         <span>Date</span>
         <input id="meta-date-input" type="text" placeholder="blank = today" />
       </label>
     </div>
+    <div class="authors-section-header">
+      <span class="table-opt-label">Authors, Affiliations &amp; Emails</span>
+      <button type="button" id="btn-add-author" class="small-btn">+ Add Author</button>
+    </div>
+    <div id="authors-list" class="authors-list"></div>
   `;
 
   const titleIn = metaFields.querySelector("#meta-title-input");
-  const authorIn = metaFields.querySelector("#meta-author-input");
-  const emailIn = metaFields.querySelector("#meta-email-input");
   const dateIn = metaFields.querySelector("#meta-date-input");
+  const authorsListEl = metaFields.querySelector("#authors-list");
+  const addAuthorBtn = metaFields.querySelector("#btn-add-author");
   titleIn.value = state.metadata.title || "";
-  authorIn.value = state.metadata.author || "";
-  emailIn.value = state.metadata.email || "";
   dateIn.value = state.metadata.date || "";
 
+  const syncLegacyMetaFields = () => {
+    const first = state.metadata.authors[0];
+    state.metadata.author = first?.name || "";
+    state.metadata.email = first?.emails?.[0] || "";
+  };
+
   const onMetaInput = () => {
-    state.metadata = {
-      title: titleIn.value,
-      author: authorIn.value,
-      email: emailIn.value,
-      date: dateIn.value,
-    };
+    state.metadata.title = titleIn.value;
+    state.metadata.date = dateIn.value;
+    syncLegacyMetaFields();
     scheduleHistory("Edit metadata");
     scheduleSaveAndDiff();
   };
+
+  const renderAuthors = () => {
+    authorsListEl.innerHTML = "";
+    state.metadata.authors.forEach((entry, aIdx) => {
+      const row = document.createElement("div");
+      row.className = "author-card";
+
+      const topRow = document.createElement("div");
+      topRow.className = "author-card-top";
+      const numTag = document.createElement("span");
+      numTag.className = "block-index";
+      numTag.textContent = `#${aIdx + 1}`;
+      const nameIn = document.createElement("input");
+      nameIn.type = "text";
+      nameIn.placeholder = "Author full name";
+      nameIn.value = entry.name || "";
+      nameIn.addEventListener("input", () => {
+        entry.name = nameIn.value;
+        onMetaInput();
+      });
+      const rmBtn = makeBtn("×", "icon-btn danger", () => {
+        if (state.metadata.authors.length <= 1) {
+          entry.name = "";
+          entry.affiliations = [];
+          entry.emails = [];
+        } else {
+          state.metadata.authors.splice(aIdx, 1);
+        }
+        renderAuthors();
+        onMetaInput();
+      });
+      rmBtn.title = "Remove author";
+      topRow.append(numTag, nameIn, rmBtn);
+
+      const detailsRow = document.createElement("div");
+      detailsRow.className = "author-details-row";
+
+      const autoSizeMeta = (el) => {
+        el.style.height = "auto";
+        el.style.height = `${Math.max(32, el.scrollHeight)}px`;
+      };
+
+      const affLbl = document.createElement("label");
+      affLbl.className = "metadata-field";
+      const affSp = document.createElement("span");
+      affSp.textContent = "Affiliations (one per line)";
+      const affTa = document.createElement("textarea");
+      affTa.className = "meta-small-ta";
+      affTa.rows = 1;
+      affTa.placeholder = "University / Lab, City, Country";
+      affTa.value = (entry.affiliations || []).join("\n");
+      affTa.addEventListener("input", () => {
+        entry.affiliations = affTa.value
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        autoSizeMeta(affTa);
+        onMetaInput();
+      });
+      affLbl.append(affSp, affTa);
+
+      const emLbl = document.createElement("label");
+      emLbl.className = "metadata-field";
+      const emSp = document.createElement("span");
+      emSp.textContent = "Emails (one per line)";
+      const emTa = document.createElement("textarea");
+      emTa.className = "meta-small-ta";
+      emTa.rows = 1;
+      emTa.placeholder = "author@university.edu";
+      emTa.value = (entry.emails || []).join("\n");
+      emTa.addEventListener("input", () => {
+        entry.emails = emTa.value
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        autoSizeMeta(emTa);
+        onMetaInput();
+      });
+      emLbl.append(emSp, emTa);
+
+      detailsRow.append(affLbl, emLbl);
+      row.append(topRow, detailsRow);
+      authorsListEl.appendChild(row);
+      requestAnimationFrame(() => {
+        autoSizeMeta(affTa);
+        autoSizeMeta(emTa);
+      });
+    });
+  };
+
+  addAuthorBtn.addEventListener("click", () => {
+    state.metadata.authors.push({ name: "", affiliations: [], emails: [] });
+    renderAuthors();
+    onMetaInput();
+  });
+
+  renderAuthors();
   titleIn.addEventListener("input", onMetaInput);
-  authorIn.addEventListener("input", onMetaInput);
-  emailIn.addEventListener("input", onMetaInput);
   dateIn.addEventListener("input", onMetaInput);
 
   metaCard.append(metaHeader, metaFields);
@@ -545,7 +697,7 @@ function renderEditor() {
       downBtn,
       delBtn
     );
-    header.append(indexTag, titleInput, controls);
+    header.append(makeCollapseBtn(card, block.id), indexTag, titleInput, controls);
 
     textarea.addEventListener("input", () => {
       block.content = textarea.value;
@@ -673,6 +825,7 @@ function renderEditor() {
     <span style="flex:1;font-size:13px;font-weight:600;">References (BibTeX) &mdash; cite with <code>@key</code></span>
     <span class="status-pill pill-legacy">PINNED</span>
   `;
+  refHeader.insertBefore(makeCollapseBtn(refCard, "__references__"), refHeader.firstChild);
   refHeader.insertBefore(refCountBadge, refHeader.lastElementChild);
 
   const refTextarea = document.createElement("textarea");
@@ -840,6 +993,7 @@ async function openDocument(filename, projectId = null) {
     author: doc.metadata?.author || "",
     email: doc.metadata?.email || "",
     date: doc.metadata?.date || "",
+    authors: Array.isArray(doc.metadata?.authors) ? doc.metadata.authors : [],
   };
   state.referencesBib = doc.references_bib || "";
   state.bibEntries = parseBibtexClient(state.referencesBib);
@@ -921,11 +1075,63 @@ els.btnOpen.addEventListener("click", async () => {
           ? `${proj.head_commit} — ${proj.last_commit_message}`
           : "no commits yet";
         left.innerHTML = `<div><strong style="font-family:var(--mono)">${proj.id}</strong><span class="commit-meta">${branchTag}${dirtyTag}</span></div><div class="commit-meta">${lastMsg}</div>`;
+        const actions = document.createElement("div");
+        actions.className = "list-item-actions";
         const openBtn = makeBtn("Open", "small-btn", async () => {
           closeModal();
           await openDocument(proj.filename, proj.id);
         });
-        row.append(left, openBtn);
+        const renameBtn = makeBtn("Rename", "small-btn", () => {
+          const rWrap = document.createElement("div");
+          rWrap.className = "form-field";
+          rWrap.innerHTML = `
+            <label for="rename-proj-input">New Project Name</label>
+            <input id="rename-proj-input" type="text" value="" />
+          `;
+          const rInput = rWrap.querySelector("#rename-proj-input");
+          rInput.value = proj.id;
+          const doRename = makeBtn("Rename", "mb-btn mb-primary", async () => {
+            const newName = rInput.value.trim();
+            if (!newName) return showToast("Enter a project name.", true);
+            try {
+              const updated = await api.renameProject(proj.id, newName);
+              closeModal();
+              if (state.projectId === proj.id) {
+                await openDocument(updated.filename, updated.id);
+              }
+              showToast(`Renamed project to ${updated.id}`);
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          });
+          openModal("Rename Project", [rWrap], [makeBtn("Cancel", "mb-btn", closeModal), doRename]);
+          setTimeout(() => rInput.focus(), 0);
+        });
+        const delBtn = makeBtn("Delete", "small-btn danger-text", () => {
+          const p = document.createElement("p");
+          p.textContent = `Delete the entire "${proj.id}/" draft repository (including its .git, figures, and references)?`;
+          const doDel = makeBtn("Delete", "mb-btn mb-danger", async () => {
+            try {
+              await api.deleteFile(proj.filename, proj.id);
+              closeModal();
+              showToast(`Deleted project ${proj.id}`);
+              if (state.projectId === proj.id) {
+                const remaining = await api.listProjects();
+                if (remaining.length) {
+                  await openDocument(remaining[0].filename, remaining[0].id);
+                } else {
+                  const files = await api.listFiles();
+                  if (files.length) await openDocument(files[0], null);
+                }
+              }
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          });
+          openModal("Delete Project", [p], [makeBtn("Cancel", "mb-btn", closeModal), doDel]);
+        });
+        actions.append(openBtn, renameBtn, delBtn);
+        row.append(left, actions);
         nodes.push(row);
       }
     }
@@ -1189,62 +1395,194 @@ els.btnTemplates.addEventListener("click", async () => {
   try {
     const wrap = document.createElement("div");
     wrap.className = "form-field";
-    const scopeLabel = state.projectId
-      ? `<code>${state.projectId}/templates/</code>`
-      : `<code>templates/</code>`;
     wrap.innerHTML = `
-      <p class="settings-hint">Files are stored in ${scopeLabel} and copied into <code>pdflatex</code> during PDF export.</p>
+      <p class="settings-hint">Global templates live in <code>templates/</code> and are shared across all drafts. Select your active <strong>Main Template</strong> and <strong>Bibliography Style</strong> in <strong>Settings</strong>.</p>
       <div class="template-dropzone" id="template-dropzone" tabindex="0">
         Drop <code>.sty</code>, <code>.cls</code>, <code>.bst</code> files here, or click to select
-        <input type="file" id="template-file-input" accept=".sty,.cls,.bst,.def,.clo,.bbx,.cbx" multiple hidden />
+        <input type="file" id="template-file-input" accept=".sty,.cls,.bst,.def,.clo,.bbx,.cbx" hidden />
       </div>
+      <div id="template-upload-form" class="template-meta-form hidden"></div>
       <div class="template-list" id="template-list"></div>
     `;
 
     const dropzone = wrap.querySelector("#template-dropzone");
     const tplInput = wrap.querySelector("#template-file-input");
+    const uploadForm = wrap.querySelector("#template-upload-form");
     const tplList = wrap.querySelector("#template-list");
 
+    const openUploadMetaForm = (file) => {
+      const isBst = file.name.toLowerCase().endsWith(".bst");
+      const stemDefault = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+      uploadForm.classList.remove("hidden");
+      uploadForm.innerHTML = `
+        <div class="settings-row">
+          <div class="form-field">
+            <label>Display Name</label>
+            <input id="tpl-up-name" type="text" placeholder="e.g. IJCAI 2027" />
+          </div>
+          <div class="form-field">
+            <label>Type</label>
+            <select id="tpl-up-type">
+              <option value="main">main (.cls / .sty)</option>
+              <option value="bib">bib (.bst)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Class / Package Options (optional)</label>
+          <input id="tpl-up-opts" type="text" placeholder="e.g. conference, sigconf (leave blank if none)" />
+        </div>
+        <div class="form-field">
+          <label>Custom Preamble (optional — e.g. \\pdfpagewidth, \\usepackage{times}, \\linenumbers, \\pdfinfo)</label>
+          <textarea id="tpl-up-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\\pdfpagewidth=8.5in&#10;\\pdfpageheight=11in&#10;\\usepackage{times}&#10;\\usepackage[switch]{lineno}\\linenumbers"></textarea>
+        </div>
+        <div class="template-form-actions"></div>
+      `;
+      const nameIn = uploadForm.querySelector("#tpl-up-name");
+      const typeSel = uploadForm.querySelector("#tpl-up-type");
+      const optsIn = uploadForm.querySelector("#tpl-up-opts");
+      const preIn = uploadForm.querySelector("#tpl-up-preamble");
+      nameIn.value = stemDefault;
+      typeSel.value = isBst ? "bib" : "main";
+      optsIn.parentElement.style.display = isBst ? "none" : "flex";
+      preIn.parentElement.style.display = isBst ? "none" : "flex";
+      typeSel.addEventListener("change", () => {
+        const showMain = typeSel.value !== "bib";
+        optsIn.parentElement.style.display = showMain ? "flex" : "none";
+        preIn.parentElement.style.display = showMain ? "flex" : "none";
+      });
+      const actions = uploadForm.querySelector(".template-form-actions");
+      const cancelUp = makeBtn("Cancel", "small-btn", () => {
+        uploadForm.classList.add("hidden");
+        uploadForm.innerHTML = "";
+      });
+      const saveUp = makeBtn(`Upload ${file.name}`, "mb-btn mb-primary", async () => {
+        try {
+          const uploaded = await api.uploadTemplate(file, {
+            name: nameIn.value.trim(),
+            type: typeSel.value,
+            options: typeSel.value === "main" ? optsIn.value.trim() : "",
+            preamble: typeSel.value === "main" ? preIn.value.trim() : "",
+          });
+          uploadForm.classList.add("hidden");
+          uploadForm.innerHTML = "";
+          showToast(`Added template "${uploaded.name}" (${uploaded.type})`);
+          await renderTemplateList();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      });
+      actions.append(cancelUp, saveUp);
+    };
+
+    const openEditTemplateForm = (tpl) => {
+      uploadForm.classList.remove("hidden");
+      uploadForm.innerHTML = `
+        <div class="settings-row">
+          <div class="form-field">
+            <label>Edit Name (${tpl.filename})</label>
+            <input id="tpl-ed-name" type="text" />
+          </div>
+          <div class="form-field">
+            <label>Type</label>
+            <select id="tpl-ed-type">
+              <option value="main">main (.cls / .sty)</option>
+              <option value="bib">bib (.bst)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Class / Package Options (optional)</label>
+          <input id="tpl-ed-opts" type="text" placeholder="e.g. conference, sigconf" />
+        </div>
+        <div class="form-field">
+          <label>Custom Preamble (optional — e.g. \\pdfpagewidth, \\usepackage{times}, \\linenumbers, \\pdfinfo)</label>
+          <textarea id="tpl-ed-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\\pdfpagewidth=8.5in&#10;\\pdfpageheight=11in&#10;\\usepackage{times}&#10;\\usepackage[switch]{lineno}\\linenumbers"></textarea>
+        </div>
+        <div class="template-form-actions"></div>
+      `;
+      const nameIn = uploadForm.querySelector("#tpl-ed-name");
+      const typeSel = uploadForm.querySelector("#tpl-ed-type");
+      const optsIn = uploadForm.querySelector("#tpl-ed-opts");
+      const preIn = uploadForm.querySelector("#tpl-ed-preamble");
+      nameIn.value = tpl.name || "";
+      typeSel.value = tpl.type || "main";
+      optsIn.value = tpl.options || "";
+      preIn.value = tpl.preamble || "";
+      optsIn.parentElement.style.display = typeSel.value === "bib" ? "none" : "flex";
+      preIn.parentElement.style.display = typeSel.value === "bib" ? "none" : "flex";
+      typeSel.addEventListener("change", () => {
+        const showMain = typeSel.value !== "bib";
+        optsIn.parentElement.style.display = showMain ? "flex" : "none";
+        preIn.parentElement.style.display = showMain ? "flex" : "none";
+      });
+      const actions = uploadForm.querySelector(".template-form-actions");
+      const cancelEd = makeBtn("Cancel", "small-btn", () => {
+        uploadForm.classList.add("hidden");
+        uploadForm.innerHTML = "";
+      });
+      const saveEd = makeBtn("Save Changes", "mb-btn mb-primary", async () => {
+        try {
+          const updated = await api.updateTemplate(tpl.filename, {
+            name: nameIn.value.trim(),
+            type: typeSel.value,
+            options: typeSel.value === "main" ? optsIn.value.trim() : "",
+            preamble: typeSel.value === "main" ? preIn.value.trim() : "",
+          });
+          uploadForm.classList.add("hidden");
+          uploadForm.innerHTML = "";
+          showToast(`Updated template "${updated.name}"`);
+          await renderTemplateList();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      });
+      actions.append(cancelEd, saveEd);
+    };
+
     const renderTemplateList = async () => {
-      const files = await api.listTemplates(state.projectId);
+      const items = await api.listTemplates();
       tplList.innerHTML = "";
-      if (!files.length) {
+      if (!items.length) {
         const empty = document.createElement("p");
         empty.className = "settings-hint";
         empty.textContent = "No custom templates uploaded yet.";
         tplList.appendChild(empty);
         return;
       }
-      for (const fname of files) {
+      for (const tpl of items) {
         const row = document.createElement("div");
         row.className = "template-chip";
-        const label = document.createElement("span");
-        label.textContent = fname;
+        const info = document.createElement("div");
+        info.className = "template-chip-info";
+        const badge = document.createElement("span");
+        badge.className = `tpl-type-badge tpl-type-${tpl.type}`;
+        badge.textContent = tpl.type.toUpperCase();
+        const title = document.createElement("strong");
+        title.textContent = tpl.name;
+        const meta = document.createElement("span");
+        meta.className = "commit-meta";
+        const optText = tpl.options ? ` [${tpl.options}]` : "";
+        meta.textContent = ` ${tpl.filename}${optText}`;
+        info.append(badge, title, meta);
+
+        const acts = document.createElement("div");
+        acts.className = "list-item-actions";
+        const edBtn = makeBtn("Edit", "small-btn", () => openEditTemplateForm(tpl));
         const rmBtn = makeBtn("×", "icon-btn danger", async () => {
           try {
-            await api.deleteTemplate(fname, state.projectId);
+            await api.deleteTemplate(tpl.filename);
             await renderTemplateList();
-            showToast(`Removed template ${fname}`);
+            showToast(`Removed template "${tpl.name}"`);
           } catch (err) {
             showToast(err.message, true);
           }
         });
-        rmBtn.title = `Remove ${fname}`;
-        row.append(label, rmBtn);
+        rmBtn.title = `Remove ${tpl.filename}`;
+        acts.append(edBtn, rmBtn);
+        row.append(info, acts);
         tplList.appendChild(row);
       }
-    };
-
-    const handleTemplateFiles = async (fileList) => {
-      for (const file of Array.from(fileList || [])) {
-        try {
-          const uploaded = await api.uploadTemplate(file, state.projectId);
-          showToast(`Added ${uploaded.relative_path}`);
-        } catch (err) {
-          showToast(err.message, true);
-        }
-      }
-      await renderTemplateList();
     };
 
     dropzone.addEventListener("click", () => {
@@ -1264,17 +1602,20 @@ els.btnTemplates.addEventListener("click", async () => {
     dropzone.addEventListener("dragleave", () => {
       dropzone.classList.remove("drag-over");
     });
-    dropzone.addEventListener("drop", async (e) => {
+    dropzone.addEventListener("drop", (e) => {
       e.preventDefault();
       dropzone.classList.remove("drag-over");
-      await handleTemplateFiles(e.dataTransfer?.files);
+      const file = e.dataTransfer?.files?.[0];
+      if (file) openUploadMetaForm(file);
     });
-    tplInput.addEventListener("change", async () => {
-      await handleTemplateFiles(tplInput.files);
+    tplInput.addEventListener("change", () => {
+      const file = tplInput.files?.[0];
+      if (file) openUploadMetaForm(file);
     });
 
     await renderTemplateList();
-    openModal("Venue Template Files", [wrap], [makeBtn("Close", "mb-btn", closeModal)]);
+    openModal("Global Templates", [wrap], [makeBtn("Close", "mb-btn", closeModal)]);
+    document.getElementById("modal-box")?.classList.add("modal-wide");
   } catch (err) {
     showToast(err.message, true);
   }
@@ -1309,8 +1650,16 @@ els.btnSettings.addEventListener("click", async () => {
         </div>
       </div>
 
-      <label for="set-preset">LaTeX / PDF Output Preset</label>
-      <select id="set-preset"></select>
+      <div class="settings-row">
+        <div class="form-field">
+          <label for="set-preset">Main LaTeX Template</label>
+          <select id="set-preset"></select>
+        </div>
+        <div class="form-field">
+          <label for="set-bib-style">Bibliography Style</label>
+          <select id="set-bib-style"></select>
+        </div>
+      </div>
 
       <label for="set-pdflatex">pdflatex Path Override</label>
       <input id="set-pdflatex" type="text" placeholder="Auto-detect from PATH" />
@@ -1346,12 +1695,33 @@ els.btnSettings.addEventListener("click", async () => {
     form.querySelector("#set-pdflatex").value = s.pdflatex_path || "";
     form.querySelector("#set-pdflatex-status").textContent = pdflatexStatus;
     const presetSelect = form.querySelector("#set-preset");
-    for (const p of data.latex_presets || []) {
+    const defaultOpt = document.createElement("option");
+    defaultOpt.value = "article";
+    defaultOpt.textContent = "Default (Standard Article)";
+    if ((s.latex_preset || "article") === "article") defaultOpt.selected = true;
+    presetSelect.appendChild(defaultOpt);
+    for (const tpl of data.templates || []) {
+      if (tpl.type !== "main") continue;
       const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = `${p.label} — ${p.description}`;
-      if (p.id === (s.latex_preset || "article")) opt.selected = true;
+      opt.value = tpl.filename;
+      opt.textContent = `${tpl.name} (${tpl.filename})`;
+      if (tpl.filename === s.latex_preset) opt.selected = true;
       presetSelect.appendChild(opt);
+    }
+
+    const bibSelect = form.querySelector("#set-bib-style");
+    const builtinBibOpt = document.createElement("option");
+    builtinBibOpt.value = "builtin";
+    builtinBibOpt.textContent = "Built-in (\\begin{thebibliography})";
+    if ((s.bib_style || "builtin") === "builtin") builtinBibOpt.selected = true;
+    bibSelect.appendChild(builtinBibOpt);
+    for (const tpl of data.templates || []) {
+      if (tpl.type !== "bib") continue;
+      const opt = document.createElement("option");
+      opt.value = tpl.filename;
+      opt.textContent = `${tpl.name} (${tpl.filename})`;
+      if (tpl.filename === s.bib_style) opt.selected = true;
+      bibSelect.appendChild(opt);
     }
     form.querySelector("#set-autosave").value = String(s.autosave_delay_ms || 350);
     form.querySelector("#set-log-level").value = s.log_level || "INFO";
@@ -1385,6 +1755,7 @@ els.btnSettings.addEventListener("click", async () => {
           git_author_email: form.querySelector("#set-git-email").value.trim(),
           pdflatex_path: form.querySelector("#set-pdflatex").value.trim(),
           latex_preset: form.querySelector("#set-preset").value || "article",
+          bib_style: form.querySelector("#set-bib-style").value || "builtin",
           log_level: form.querySelector("#set-log-level").value || "INFO",
           autosave_delay_ms: Number(form.querySelector("#set-autosave").value) || 350,
           spellcheck: form.querySelector("#set-spellcheck").checked,

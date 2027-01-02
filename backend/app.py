@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -45,14 +45,18 @@ from backend.models import (
     LatexPresetInfo,
     LogsResponse,
     ProjectInfo,
+    RenameProjectRequest,
     RevertRequest,
     SaveDocumentRequest,
     SettingsResponse,
+    TemplateEntry,
+    TemplateUpdateRequest,
     TemplateUploadResponse,
 )
 from backend.projects import ProjectManager
 from backend.settings import SettingsStore
 from backend.storage import PaperStorage, normalize_md_filename
+from backend.templates_registry import TemplateRegistry
 
 logger = logging.getLogger("markdiff.app")
 
@@ -299,6 +303,7 @@ def create_app(
     storage = PaperStorage(ws)
     git = WorkspaceGit(ws)
     projects = ProjectManager(ws)
+    template_registry = TemplateRegistry(storage.templates_dir)
     git.ensure_repo()
     if saved_settings.git_author_name or saved_settings.git_author_email:
         git.set_author(saved_settings.git_author_name, saved_settings.git_author_email)
@@ -307,6 +312,21 @@ def create_app(
 
     def _current_settings() -> AppSettings:
         return settings_store.load(default_workspace=str(ws))
+
+    def _resolve_active_templates(
+        cur: AppSettings,
+    ) -> tuple[dict | None, dict | None]:
+        main_tpl = None
+        if cur.latex_preset and cur.latex_preset != "article":
+            cand = template_registry.get_template(cur.latex_preset)
+            if cand and cand["type"] == "main":
+                main_tpl = cand
+        bib_tpl = None
+        if cur.bib_style and cur.bib_style != "builtin":
+            cand = template_registry.get_template(cur.bib_style)
+            if cand and cand["type"] == "bib":
+                bib_tpl = cand
+        return main_tpl, bib_tpl
 
     def _doc_paths(filename: str) -> list[str]:
         safe = normalize_md_filename(filename)
@@ -331,6 +351,7 @@ def create_app(
             effective_workspace=str(ws),
             detected_pdflatex=find_pdflatex(cur.pdflatex_path),
             latex_presets=[LatexPresetInfo(**p) for p in list_latex_presets()],
+            templates=[TemplateEntry(**t) for t in template_registry.list_templates()],
             restart_required=configured != ws,
         )
 
@@ -346,9 +367,18 @@ def create_app(
                 detail=f"Cannot access workspace directory '{target_ws}': {exc}",
             ) from exc
 
-        preset_id = (
-            payload.latex_preset if payload.latex_preset in LATEX_PRESETS else "article"
-        )
+        preset_id = payload.latex_preset.strip() or "article"
+        if preset_id != "article":
+            cand = template_registry.get_template(preset_id)
+            if not cand or cand["type"] != "main":
+                preset_id = "article"
+
+        bib_id = payload.bib_style.strip() or "builtin"
+        if bib_id != "builtin":
+            cand = template_registry.get_template(bib_id)
+            if not cand or cand["type"] != "bib":
+                bib_id = "builtin"
+
         normalized_level = normalize_log_level(payload.log_level)
         updated = payload.model_copy(
             update={
@@ -358,6 +388,7 @@ def create_app(
                 "git_author_email": payload.git_author_email.strip(),
                 "pdflatex_path": payload.pdflatex_path.strip(),
                 "latex_preset": preset_id,
+                "bib_style": bib_id,
                 "log_level": normalized_level,
             }
         )
@@ -469,6 +500,17 @@ def create_app(
             project_id=project_id,
             branch=p_git.current_branch(),
         )
+
+    @app.patch("/api/projects/{project_id}", response_model=ProjectInfo)
+    def rename_project(project_id: str, payload: RenameProjectRequest) -> ProjectInfo:
+        try:
+            return projects.rename_project(project_id, payload.name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.delete("/api/projects/{project_id}")
     def delete_project(project_id: str) -> dict[str, str]:
@@ -645,20 +687,25 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
             else p_storage.load_references(md_name)
         )
+        main_tpl, bib_tpl = _resolve_active_templates(cur)
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
+            main_template=main_tpl,
+            bib_template=bib_tpl,
         )
         return ExportLatexResponse(
             filename=f"{Path(md_name).stem}.tex",
@@ -679,24 +726,35 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
             else p_storage.load_references(md_name)
         )
+        main_tpl, bib_tpl = _resolve_active_templates(cur)
+        use_bibtex = bool(bib_tpl and doc_refs.strip())
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
+            main_template=main_tpl,
+            bib_template=bib_tpl,
         )
         try:
             pdf_bytes = compile_latex_to_pdf(
-                tex_source, project_dir, pdflatex_override=cur.pdflatex_path
+                tex_source,
+                project_dir,
+                pdflatex_override=cur.pdflatex_path,
+                global_templates_dir=template_registry.templates_dir,
+                references_bib=doc_refs,
+                use_bibtex=use_bibtex,
             )
         except LatexCompileError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -915,29 +973,103 @@ def create_app(
             markdown_snippet=f"![{caption}]({rel_path})",
         )
 
-    @app.get("/api/templates", response_model=list[str])
-    def list_templates() -> list[str]:
-        return storage.list_templates()
+    @app.get("/api/templates", response_model=list[TemplateEntry])
+    def list_templates() -> list[TemplateEntry]:
+        return [TemplateEntry(**t) for t in template_registry.list_templates()]
 
     @app.post("/api/templates", response_model=TemplateUploadResponse, status_code=201)
-    async def upload_template(file: UploadFile = File(...)) -> TemplateUploadResponse:
+    async def upload_template(
+        file: UploadFile = File(...),
+        name: str | None = Form(default=None),
+        type: str | None = Form(default=None),
+        options: str = Form(default=""),
+        preamble: str = Form(default=""),
+    ) -> TemplateUploadResponse:
         data = await _read_upload_bounded(file, MAX_TEMPLATE_BYTES, "template")
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded template is empty.")
         try:
-            saved_name, rel_path = storage.save_template(file.filename or "", data)
+            entry = template_registry.save_template(
+                file.filename or "",
+                data,
+                name=name,
+                template_type=type,
+                options=options,
+                preamble=preamble,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return TemplateUploadResponse(filename=saved_name, relative_path=rel_path)
+        return TemplateUploadResponse(
+            filename=entry["filename"],
+            relative_path=entry["relative_path"],
+            name=entry["name"],
+            type=entry["type"],
+            options=entry["options"],
+            preamble=entry["preamble"],
+            stem=entry["stem"],
+            extension=entry["extension"],
+        )
 
-    @app.delete("/api/templates/{filename}")
-    def delete_template(filename: str) -> dict[str, str]:
+    @app.put("/api/templates/{filename}", response_model=TemplateEntry)
+    def update_template(filename: str, payload: TemplateUpdateRequest) -> TemplateEntry:
         try:
-            storage.delete_template(filename)
+            entry = template_registry.update_template(
+                filename,
+                name=payload.name,
+                template_type=payload.type,
+                options=payload.options,
+                preamble=payload.preamble,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        # Keep active Settings consistent if a template's type was switched.
+        cur = _current_settings()
+        changed = False
+        new_preset = cur.latex_preset
+        new_bib = cur.bib_style
+        if cur.latex_preset == entry["filename"] and entry["type"] != "main":
+            new_preset = "article"
+            changed = True
+        if cur.bib_style == entry["filename"] and entry["type"] != "bib":
+            new_bib = "builtin"
+            changed = True
+        if changed:
+            settings_store.save(
+                cur.model_copy(
+                    update={"latex_preset": new_preset, "bib_style": new_bib}
+                )
+            )
+        return TemplateEntry(**entry)
+
+    @app.delete("/api/templates/{filename}")
+    def delete_template(filename: str) -> dict[str, str]:
+        try:
+            template_registry.delete_template(filename)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        # Auto-reset Settings if the deleted template was active.
+        cur = _current_settings()
+        changed = False
+        new_preset = cur.latex_preset
+        new_bib = cur.bib_style
+        if cur.latex_preset == filename:
+            new_preset = "article"
+            changed = True
+        if cur.bib_style == filename:
+            new_bib = "builtin"
+            changed = True
+        if changed:
+            settings_store.save(
+                cur.model_copy(
+                    update={"latex_preset": new_preset, "bib_style": new_bib}
+                )
+            )
         return {"deleted": filename}
 
     @app.post("/api/files/{filename}/export/latex", response_model=ExportLatexResponse)
@@ -962,20 +1094,25 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
             else storage.load_references(safe)
         )
+        main_tpl, bib_tpl = _resolve_active_templates(cur)
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=ws,
+            main_template=main_tpl,
+            bib_template=bib_tpl,
         )
         return ExportLatexResponse(
             filename=f"{Path(safe).stem}.tex",
@@ -1004,24 +1141,35 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
             else storage.load_references(safe)
         )
+        main_tpl, bib_tpl = _resolve_active_templates(cur)
+        use_bibtex = bool(bib_tpl and doc_refs.strip())
         tex_source = blocks_to_latex(
             blocks,
             title=doc_title,
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=ws,
+            main_template=main_tpl,
+            bib_template=bib_tpl,
         )
         try:
             pdf_bytes = compile_latex_to_pdf(
-                tex_source, ws, pdflatex_override=cur.pdflatex_path
+                tex_source,
+                ws,
+                pdflatex_override=cur.pdflatex_path,
+                global_templates_dir=template_registry.templates_dir,
+                references_bib=doc_refs,
+                use_bibtex=use_bibtex,
             )
         except LatexCompileError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc

@@ -15,6 +15,14 @@ class Block(BaseModel):
     content: str = Field(default="")
 
 
+class AuthorEntry(BaseModel):
+    """Single paper author with optional multiple affiliations and emails."""
+
+    name: str = Field(default="")
+    affiliations: list[str] = Field(default_factory=list)
+    emails: list[str] = Field(default_factory=list)
+
+
 class DocumentMetadata(BaseModel):
     """Persistent paper metadata stored in the sidecar JSON manifest."""
 
@@ -22,6 +30,7 @@ class DocumentMetadata(BaseModel):
     author: str = Field(default="")
     email: str = Field(default="")
     date: str = Field(default="")
+    authors: list[AuthorEntry] = Field(default_factory=list)
 
 
 class Document(BaseModel):
@@ -139,6 +148,7 @@ class ExportLatexRequest(BaseModel):
     author: Optional[str] = None
     email: Optional[str] = None
     date: Optional[str] = None
+    authors: Optional[list[AuthorEntry]] = None
     references_bib: Optional[str] = None
     blocks: Optional[list[Block]] = None
 
@@ -158,11 +168,46 @@ class FigureUploadResponse(BaseModel):
     markdown_snippet: str
 
 
+class TemplateEntry(BaseModel):
+    """Metadata for a globally registered LaTeX template file."""
+
+    filename: str
+    stem: str
+    extension: str
+    name: str
+    type: str = Field(description="main (.cls/.sty) or bib (.bst)")
+    options: str = Field(default="")
+    preamble: str = Field(default="")
+    size_bytes: int = Field(default=0)
+    relative_path: str
+
+
 class TemplateUploadResponse(BaseModel):
     """Response after uploading a LaTeX template file into templates/."""
 
     filename: str
     relative_path: str
+    name: str = ""
+    type: str = "main"
+    options: str = ""
+    preamble: str = ""
+    stem: str = ""
+    extension: str = ""
+
+
+class TemplateUpdateRequest(BaseModel):
+    """Request body for editing a registered global template's metadata."""
+
+    name: Optional[str] = Field(default=None, max_length=120)
+    type: Optional[str] = Field(default=None, max_length=16)
+    options: Optional[str] = Field(default=None, max_length=200)
+    preamble: Optional[str] = Field(default=None, max_length=8000)
+
+
+class RenameProjectRequest(BaseModel):
+    """Request body for renaming an existing project repository."""
+
+    name: str = Field(min_length=1, max_length=120)
 
 
 class AppSettings(BaseModel):
@@ -173,7 +218,8 @@ class AppSettings(BaseModel):
     git_author_name: str = Field(default="", max_length=120)
     git_author_email: str = Field(default="", max_length=160)
     pdflatex_path: str = Field(default="", max_length=400)
-    latex_preset: str = Field(default="article", max_length=40)
+    latex_preset: str = Field(default="article", max_length=160)
+    bib_style: str = Field(default="builtin", max_length=160)
     log_level: str = Field(default="INFO", max_length=16)
     autosave_delay_ms: int = Field(default=350, ge=100, le=5000)
     spellcheck: bool = Field(default=False)
@@ -194,6 +240,7 @@ class SettingsResponse(BaseModel):
     effective_workspace: str
     detected_pdflatex: Optional[str] = None
     latex_presets: list[LatexPresetInfo] = Field(default_factory=list)
+    templates: list[TemplateEntry] = Field(default_factory=list)
     restart_required: bool = False
 
 
