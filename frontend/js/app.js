@@ -10,7 +10,7 @@ import {
   makeSlicedTitle,
 } from "./block_slice.js?v=1";
 import { createHistoryStack } from "./undo_redo.js?v=1";
-import { makeIconBtn } from "./icons.js?v=1";
+import { makeIconBtn } from "./icons.js?v=2";
 import {
   parseTsvToMarkdownTable,
   extractImageFileFromDataTransfer,
@@ -313,6 +313,53 @@ function renderEditor() {
     return;
   }
 
+  const collapsedKey = `markdiff_collapsed_${state.projectId || state.filename || "default"}`;
+  const loadCollapsed = () => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(collapsedKey) || "[]"));
+    } catch (_) {
+      return new Set();
+    }
+  };
+  const saveCollapsed = (set) => {
+    try {
+      localStorage.setItem(collapsedKey, JSON.stringify(Array.from(set)));
+    } catch (_) {
+      // ignore storage quota errors
+    }
+  };
+  const collapsedSet = loadCollapsed();
+
+  const makeCollapseBtn = (cardEl, blockId) => {
+    const isCollapsed = collapsedSet.has(blockId);
+    if (isCollapsed) cardEl.classList.add("collapsed");
+    const btn = makeIconBtn("chevronDown", "", "icon-btn icon-only collapse-btn", () => {
+      const nowCollapsed = cardEl.classList.toggle("collapsed");
+      if (nowCollapsed) {
+        collapsedSet.add(blockId);
+      } else {
+        collapsedSet.delete(blockId);
+        // Re-measure textareas when expanding so auto-height is accurate.
+        requestAnimationFrame(() => {
+          for (const ta of cardEl.querySelectorAll(".block-textarea")) {
+            autoSize(ta);
+          }
+          for (const mta of cardEl.querySelectorAll(".meta-small-ta")) {
+            mta.style.height = "auto";
+            mta.style.height = `${Math.max(32, mta.scrollHeight)}px`;
+          }
+        });
+      }
+      btn.title = nowCollapsed ? "Expand block" : "Collapse block";
+      btn.setAttribute("aria-expanded", String(!nowCollapsed));
+      saveCollapsed(collapsedSet);
+    }, 14);
+    btn.title = isCollapsed ? "Expand block" : "Collapse block";
+    btn.setAttribute("aria-label", "Toggle block visibility");
+    btn.setAttribute("aria-expanded", String(!isCollapsed));
+    return btn;
+  };
+
   // Persistent pinned [0] Paper Metadata block (undeletable, always first).
   const metaCard = document.createElement("div");
   metaCard.className = "block-card metadata-card";
@@ -325,6 +372,7 @@ function renderEditor() {
     <span style="flex:1;font-size:13px;font-weight:600;">Paper Title &amp; Metadata</span>
     <span class="status-pill pill-edit">PINNED</span>
   `;
+  metaHeader.insertBefore(makeCollapseBtn(metaCard, "__metadata__"), metaHeader.firstChild);
 
   // Normalize legacy single-author metadata into the authors array cleanly.
   if (!Array.isArray(state.metadata.authors) || state.metadata.authors.length === 0) {
@@ -649,7 +697,7 @@ function renderEditor() {
       downBtn,
       delBtn
     );
-    header.append(indexTag, titleInput, controls);
+    header.append(makeCollapseBtn(card, block.id), indexTag, titleInput, controls);
 
     textarea.addEventListener("input", () => {
       block.content = textarea.value;
@@ -777,6 +825,7 @@ function renderEditor() {
     <span style="flex:1;font-size:13px;font-weight:600;">References (BibTeX) &mdash; cite with <code>@key</code></span>
     <span class="status-pill pill-legacy">PINNED</span>
   `;
+  refHeader.insertBefore(makeCollapseBtn(refCard, "__references__"), refHeader.firstChild);
   refHeader.insertBefore(refCountBadge, refHeader.lastElementChild);
 
   const refTextarea = document.createElement("textarea");

@@ -1813,3 +1813,21 @@ body,
   font-size: 11.5px;
   color: var(--text-muted);
 }
+
+/* ── Collapsible Blocks ([0] Metadata, [1..N] Draft Blocks, [R] References) ─ */
+.collapse-btn .md-icon {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.block-card.collapsed .collapse-btn .md-icon {
+  transform: rotate(-90deg);
+}
+
+.block-card.collapsed .block-textarea,
+.block-card.collapsed .metadata-fields {
+  display: none;
+}
+
+.block-card.collapsed .block-card-header {
+  border-bottom: none;
+}
