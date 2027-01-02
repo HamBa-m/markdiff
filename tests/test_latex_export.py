@@ -86,9 +86,13 @@ def test_main_cls_and_sty_templates() -> None:
 
 def test_abstract_block_wraps_in_abstract_environment() -> None:
     blocks = [
-        Block(id="a1", title="Abstract [1/3]", content="## Abstract\n\nFirst para."),
-        Block(id="a2", title="Abstract [2/3]", content="Second para."),
-        Block(id="a3", title="Abstract [3/3]", content="Third para."),
+        Block(
+            id="a1",
+            title="Context / Problem Statement",
+            content="# Abstract\n\nFirst para.",
+        ),
+        Block(id="a2", title="Approach", content="Second para."),
+        Block(id="a3", title="Main Results", content="Third para."),
         Block(id="b1", title="Intro", content="## 1. Introduction\n\nBody text."),
     ]
     tex = blocks_to_latex(blocks)

@@ -503,11 +503,9 @@ def blocks_to_latex(
             continue
 
         if in_abstract:
-            # Stay inside \begin{abstract} for sliced Abstract [2/3], [3/3], etc.
-            # Exit when a new section heading or a differently titled block begins.
-            if starts_with_other_heading or (
-                block.title.strip() and not title_is_abstract
-            ):
+            # Sidecar block titles are narrative notes (e.g. "Approach", "Main Results").
+            # Stay inside \begin{abstract} until the next Markdown section heading.
+            if starts_with_other_heading:
                 _close_abstract()
             else:
                 body.append(f"% --- MarkDiff Block [{block.id}]: {block.title} ---")
