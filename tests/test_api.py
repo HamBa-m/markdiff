@@ -154,7 +154,9 @@ def test_template_upload_list_and_delete(tmp_path: Path) -> None:
     )
     assert uploaded.status_code == 201
     assert uploaded.json()["relative_path"] == "templates/icml2026.sty"
-    assert client.get("/api/templates").json() == ["icml2026.sty"]
+    assert [t["filename"] for t in client.get("/api/templates").json()] == [
+        "icml2026.sty"
+    ]
 
     deleted = client.delete("/api/templates/icml2026.sty")
     assert deleted.status_code == 200

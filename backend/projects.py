@@ -152,6 +152,23 @@ class ProjectManager:
         storage.save_document(filename, blocks)
         return slug, project_dir, storage, git, filename, blocks
 
+    def rename_project(self, project_id: str, new_name: str) -> ProjectInfo:
+        """Rename a project folder (and preserve its `.git/` history)."""
+        src_dir = self._project_dir(project_id)
+        if not src_dir.is_dir():
+            raise FileNotFoundError(f"Project '{project_id}' not found.")
+        new_slug = normalize_project_id(new_name)
+        if new_slug == project_id:
+            # No-op rename returns current info cleanly.
+            return next(p for p in self.list_projects() if p.id == project_id)
+        dst_dir = (self.workspace_dir / new_slug).resolve()
+        if dst_dir.parent != self.workspace_dir:
+            raise ValueError(f"Path escape detected for project '{new_name}'.")
+        if dst_dir.exists():
+            raise FileExistsError(f"Project '{new_slug}' already exists.")
+        src_dir.rename(dst_dir)
+        return next(p for p in self.list_projects() if p.id == new_slug)
+
     def delete_project(self, project_id: str) -> None:
         """Delete an entire project directory from disk."""
         project_dir = self._project_dir(project_id)

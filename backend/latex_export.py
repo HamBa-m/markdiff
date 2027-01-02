@@ -18,6 +18,7 @@ from pathlib import Path
 from backend.bib import (
     build_thebibliography,
     extract_cited_keys,
+    parse_bibtex,
     replace_at_citations_with_latex,
 )
 from backend.models import Block
@@ -26,107 +27,21 @@ logger = logging.getLogger("markdiff.latex")
 
 LATEX_PRESETS: dict[str, dict[str, str]] = {
     "article": {
-        "label": "Standard Article",
+        "label": "Default (Standard Article)",
         "description": "11pt, A4, 1-column, 1in margins",
         "documentclass": r"\documentclass[11pt,a4paper]{article}",
         "geometry": r"\usepackage[margin=1in]{geometry}",
-        "note": "Standard article draft layout.",
-    },
-    "neurips": {
-        "label": "NeurIPS (draft)",
-        "description": "10pt, US Letter, 1-column (5.5in width)",
-        "documentclass": r"\documentclass[10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,textwidth=5.5in,textheight=9in,centering]{geometry}",
-        "note": "Drop official neurips_*.sty in papers/templates/ to use camera-ready styling.",
-    },
-    "iclr": {
-        "label": "ICLR (draft)",
-        "description": "10pt, US Letter, 1-column (5.5in width)",
-        "documentclass": r"\documentclass[10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,textwidth=5.5in,textheight=9in,centering]{geometry}",
-        "note": "Drop official iclr*_conference.sty in papers/templates/ for submission styling.",
-    },
-    "icml": {
-        "label": "ICML (draft)",
-        "description": "10pt, US Letter, 2-column",
-        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
-        "note": "Drop official icml*.sty in papers/templates/ for submission styling.",
-    },
-    "ijcai": {
-        "label": "IJCAI (draft)",
-        "description": "10pt, US Letter, 2-column",
-        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
-        "note": "Drop official ijcai*.sty in papers/templates/ for submission styling.",
-    },
-    "aaai": {
-        "label": "AAAI (draft)",
-        "description": "10pt, US Letter, 2-column",
-        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
-        "note": "Drop official aaai*.sty in papers/templates/ for submission styling.",
-    },
-    "ecai": {
-        "label": "ECAI (draft)",
-        "description": "10pt, A4, 2-column (uses ecai.cls if in templates/)",
-        "documentclass": r"\documentclass[twocolumn,10pt,a4paper]{article}",
-        "geometry": r"\usepackage[a4paper,margin=1.9cm,columnsep=0.7cm]{geometry}",
-        "template_class": "ecai",
-        "template_options": "",
-        "note": "Drop official ecai.cls in papers/templates/ to switch automatically.",
-    },
-    "aamas": {
-        "label": "AAMAS (draft)",
-        "description": "10pt, US Letter, 2-column (uses acmart.cls if in templates/)",
-        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
-        "template_class": "acmart",
-        "template_options": "sigconf",
-        "note": "Drop official acmart.cls in papers/templates/ to switch automatically.",
-    },
-    "acm": {
-        "label": "ACM (draft)",
-        "description": "10pt, US Letter, 2-column (uses acmart.cls if in templates/)",
-        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,margin=0.75in,columnsep=0.25in]{geometry}",
-        "template_class": "acmart",
-        "template_options": "sigconf",
-        "note": "Drop official acmart.cls in papers/templates/ to switch automatically.",
-    },
-    "ieee": {
-        "label": "IEEE Conference (draft)",
-        "description": "10pt, US Letter, 2-column (uses IEEEtran.cls if in templates/)",
-        "documentclass": r"\documentclass[twocolumn,10pt,letterpaper]{article}",
-        "geometry": r"\usepackage[letterpaper,margin=0.7in,columnsep=0.2in]{geometry}",
-        "template_class": "IEEEtran",
-        "template_options": "conference",
-        "note": "Drop official IEEEtran.cls in papers/templates/ to switch automatically.",
+        "note": "Default article layout. Upload custom .cls/.sty/.bst templates via Templates.",
     },
 }
 
 
 def list_latex_presets() -> list[dict[str, str]]:
-    """Return ordered preset metadata for the Settings UI."""
+    """Return ordered built-in preset metadata for the Settings UI."""
     return [
         {"id": key, "label": spec["label"], "description": spec["description"]}
         for key, spec in LATEX_PRESETS.items()
     ]
-
-
-def _resolve_template_class(
-    preset: dict[str, str], workspace_dir: Path | None
-) -> str | None:
-    """Return a venue `\\documentclass` line if its `.cls` exists in `templates/`."""
-    cls_name = preset.get("template_class")
-    if not cls_name or workspace_dir is None:
-        return None
-    templates_dir = workspace_dir / "templates"
-    if (templates_dir / f"{cls_name}.cls").is_file():
-        opts = preset.get("template_options", "")
-        opt_part = f"[{opts}]" if opts else ""
-        return rf"\documentclass{opt_part}{{{cls_name}}}"
-    return None
 
 
 IMAGE_LINE_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$")
@@ -452,15 +367,33 @@ def blocks_to_latex(
     references_bib: str = "",
     preset: str = "article",
     workspace_dir: Path | None = None,
+    main_template: dict[str, str] | None = None,
+    bib_template: dict[str, str] | None = None,
 ) -> str:
     """Convert ordered MarkDiff blocks into a standalone LaTeX document."""
-    spec = LATEX_PRESETS.get(preset, LATEX_PRESETS["article"])
-    template_docclass = _resolve_template_class(spec, workspace_dir)
-    docclass_line = template_docclass or spec["documentclass"]
+    default_spec = LATEX_PRESETS["article"]
+    docclass_line = default_spec["documentclass"]
+    extra_packages: list[str] = []
+    use_default_geometry = True
+    template_label = default_spec["label"]
+
+    if main_template:
+        stem = str(main_template.get("stem") or Path(main_template["filename"]).stem)
+        ext = str(
+            main_template.get("extension") or Path(main_template["filename"]).suffix
+        ).lower()
+        opts = str(main_template.get("options") or "").strip()
+        opt_part = f"[{opts}]" if opts else ""
+        template_label = str(main_template.get("name") or main_template["filename"])
+        if ext == ".cls":
+            docclass_line = rf"\documentclass{opt_part}{{{stem}}}"
+            use_default_geometry = False
+        elif ext == ".sty":
+            extra_packages.append(rf"\usepackage{opt_part}{{{stem}}}")
+            use_default_geometry = False
 
     header = [
-        f"% MarkDiff Preset: {spec['label']}",
-        f"% Note: {spec['note']}",
+        f"% MarkDiff Template: {template_label}",
         docclass_line,
         r"\usepackage[utf8]{inputenc}",
         r"\usepackage[T1]{fontenc}",
@@ -469,8 +402,9 @@ def blocks_to_latex(
         r"\usepackage{listings}",
         r"\usepackage{xcolor}",
     ]
-    if not template_docclass and spec.get("geometry"):
-        header.append(spec["geometry"])
+    header.extend(extra_packages)
+    if use_default_geometry:
+        header.append(default_spec["geometry"])
 
     author_tex = escape_latex_text(author)
     if email and email.strip():
@@ -500,9 +434,24 @@ def blocks_to_latex(
     )
 
     cited_keys = extract_cited_keys([b.content for b in blocks])
-    bib_block, valid_keys = build_thebibliography(
-        references_bib, escape_latex_text, cited_keys=cited_keys
-    )
+    use_bst = bool(bib_template and references_bib and references_bib.strip())
+
+    bib_block = ""
+    valid_keys: set[str] = set()
+    if use_bst:
+        parsed_entries = parse_bibtex(references_bib)
+        valid_keys = {e.key for e in parsed_entries}
+        bst_stem = str(bib_template.get("stem") or Path(bib_template["filename"]).stem)
+        bib_block = "\n".join(
+            [
+                rf"\bibliographystyle{{{bst_stem}}}",
+                r"\bibliography{references}",
+            ]
+        )
+    else:
+        bib_block, valid_keys = build_thebibliography(
+            references_bib, escape_latex_text, cited_keys=cited_keys
+        )
 
     body: list[str] = []
     for block in blocks:
@@ -536,8 +485,11 @@ def compile_latex_to_pdf(
     workspace_dir: Path,
     *,
     pdflatex_override: str | None = None,
+    global_templates_dir: Path | None = None,
+    references_bib: str = "",
+    use_bibtex: bool = False,
 ) -> bytes:
-    """Compile a LaTeX script to PDF bytes using local `pdflatex`."""
+    """Compile a LaTeX script to PDF bytes using local `pdflatex` (and optional `bibtex`)."""
     pdflatex = find_pdflatex(pdflatex_override)
     if not pdflatex:
         raise LatexCompileError(
@@ -545,22 +497,34 @@ def compile_latex_to_pdf(
             "Install MiKTeX or TeX Live, or set a custom path in Settings."
         )
 
+    bibtex_bin: str | None = None
+    if use_bibtex:
+        bibtex_bin = shutil.which("bibtex")
+        if not bibtex_bin:
+            raise LatexCompileError(
+                "A .bst bibliography style is selected, but `bibtex` was not found on PATH. "
+                "Install BibTeX or switch Bibliography Style back to Built-in."
+            )
+
     with tempfile.TemporaryDirectory(prefix="markdiff_pdf_") as tmp:
         tmp_path = Path(tmp)
         tex_file = tmp_path / "draft.tex"
         tex_file.write_text(tex_source, encoding="utf-8")
+
+        if use_bibtex and references_bib.strip():
+            (tmp_path / "references.bib").write_text(references_bib, encoding="utf-8")
 
         # Copy figures/ into temp dir so relative \includegraphics{figures/...} work.
         figures_src = workspace_dir / "figures"
         if figures_src.is_dir():
             shutil.copytree(figures_src, tmp_path / "figures", dirs_exist_ok=True)
 
-        # Copy optional venue template files (.sty/.cls/.bst/.def) from templates/.
-        templates_src = workspace_dir / "templates"
-        if templates_src.is_dir():
-            for item in templates_src.iterdir():
-                if item.is_file():
-                    shutil.copy2(item, tmp_path / item.name)
+        # Copy global templates first, then any project-local template overrides.
+        for tdir in [global_templates_dir, workspace_dir / "templates"]:
+            if tdir and tdir.is_dir():
+                for item in tdir.iterdir():
+                    if item.is_file() and item.name != "registry.json":
+                        shutil.copy2(item, tmp_path / item.name)
 
         cmd = [
             pdflatex,
@@ -571,9 +535,7 @@ def compile_latex_to_pdf(
             str(tex_file),
         ]
 
-        t0 = time.perf_counter()
-        last_stdout = ""
-        for _ in range(2):
+        def _run_pdflatex() -> None:
             try:
                 result = subprocess.run(
                     cmd,
@@ -597,9 +559,8 @@ def compile_latex_to_pdf(
                     "missing packages waiting for interactive input."
                 ) from exc
 
-            last_stdout = result.stdout
             if result.returncode != 0:
-                log_tail = "\n".join(last_stdout.splitlines()[-25:])
+                log_tail = "\n".join(result.stdout.splitlines()[-25:])
                 logger.error(
                     "pdflatex failed (exit %s) in %s:\n%s",
                     result.returncode,
@@ -609,6 +570,34 @@ def compile_latex_to_pdf(
                 raise LatexCompileError(
                     f"pdflatex failed (exit code {result.returncode}):\n{log_tail}"
                 )
+
+        t0 = time.perf_counter()
+        if use_bibtex and bibtex_bin:
+            _run_pdflatex()
+            try:
+                b_res = subprocess.run(
+                    [bibtex_bin, "draft"],
+                    cwd=str(tmp_path),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=30,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise LatexCompileError("bibtex timed out after 30s.") from exc
+            if b_res.returncode != 0:
+                tail = "\n".join(
+                    (b_res.stdout + "\n" + b_res.stderr).strip().splitlines()[-20:]
+                )
+                raise LatexCompileError(
+                    f"bibtex failed (exit code {b_res.returncode}):\n{tail}"
+                )
+            _run_pdflatex()
+            _run_pdflatex()
+        else:
+            _run_pdflatex()
+            _run_pdflatex()
 
         pdf_file = tmp_path / "draft.pdf"
         if not pdf_file.is_file():
