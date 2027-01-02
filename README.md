@@ -11,6 +11,8 @@ Lightweight, **100% offline** web application for drafting research papers in Ma
 
 ![MarkDiff Demo](docs/assets/demo.gif)
 
+> More clips: [Tables & References (`tables-and-refs.gif`)](docs/assets/tables-and-refs.gif) · [Multi-Author, Templates & System Status (`templates-and-git.gif`)](docs/assets/templates-and-git.gif)
+
 ## Features
 
 - **Project-per-folder Git repositories:** Clicking **New** creates an isolated `papers/<slug>/` folder with its own `.git/`, single `.md` file, `.markdiff/<slug>.json`, `figures/`, and `references.bib`. Manage drafts (**Open**, **Rename**, **Delete**) directly from **Open**; existing flat drafts remain accessible too.

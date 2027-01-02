@@ -57,10 +57,14 @@ Changes are compared against the selected baseline commit (**Diff vs**, defaults
 
 - **Figures:** Click **Fig** on any block header, paste a screenshot (`Ctrl+V`), or drag-and-drop an image file (up to **25 MB**). It is saved to `figures/` and inserted as `![Caption](figures/file.png)`. Live Output renders captions as styled `<figure>` + `<figcaption>` with inline KaTeX math (`$...$`), **bold**, and *italic*.
 - **Tables (CSV / TSV / XLSX):** Drag-and-drop a `.csv`, `.tsv`, `.txt`, or `.xlsx` file onto any block (or click **Tbl**) to open the wide **Table Import Modal** with live preview. Configure separator or Excel sheet, **First row as header**, **Bold first column**, alignment (`l`/`c`/`r`), decimal rounding, **Highlight Values** (`Max`, `Min`, or `Both` by column or row, as **Bold** or **Blue (max) / Red (min)** with matching PDF `xcolor` export), optional caption, and output format (**Markdown table** or raw **LaTeX `\begin{table}`** with optional `booktabs`). Pasting TSV/CSV cells from a spreadsheet also converts directly to a Markdown table. Live Output renders wide tables with sticky headers, zebra striping, and horizontal scrolling. (Legacy binary `.xls` files should be saved as `.xlsx` or `.csv`.)
+
+![Tables and References Demo](assets/tables-and-refs.gif)
 - **References (`[R]` & `@key`):** Keep BibTeX entries in the pinned **`[R] References (BibTeX)`** card (`references.bib` in each project repo). Type `@` in any block to autocomplete keys, see live `(Author, Year)` pills, and export self-contained `\begin{thebibliography}` PDFs.
 - **Global Templates (`Templates`):** Click **Templates** in the menubar (next to **LaTeX**) to upload, edit, or delete global `.cls`/`.sty` (**`main`**) and `.bst` (**`bib`**) templates stored in `<workspace>/templates/` + `registry.json` (up to **5 MB** each). Configure **Display Name**, **Type** (`main` / `bib`), optional **Class/Package Options** (e.g., `conference`, `sigconf`), and an optional **Custom Preamble** (e.g., `\pdfpagewidth=8.5in`, `\usepackage{times}`, `\linenumbers`).
 - **Active Selection (`Settings`):** Pick **Main LaTeX Template** (`Default (Standard Article)` or any uploaded `main` template) and **Bibliography Style** (`Built-in (\begin{thebibliography})` or any uploaded `bib` `.bst` template). Selecting a `.bst` template automatically runs `pdflatex → bibtex → pdflatex → pdflatex` during PDF export.
 - **Live System Status:** Click the status-strip pill (**`● Online`** / **`● No pdflatex`** / **`● Offline`**, auto-checking every 30s) to inspect **App Server** latency/uptime, **`pdflatex`**, **`bibtex`**, **`git`**, active templates, and trigger a **Re-check**.
+
+![Templates, Multi-Author and System Status Demo](assets/templates-and-git.gif)
 - **Export:** Click **LaTeX** to download a `.tex` script, or **PDF** to compile locally via `pdflatex`.
 
 ## 7. View Controls, Settings & Troubleshooting

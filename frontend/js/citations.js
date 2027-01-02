@@ -163,7 +163,9 @@ export function applyCitationsToContainer(rootEl, entries) {
       if (m.index > cursor) {
         frag.appendChild(document.createTextNode(val.slice(cursor, m.index)));
       }
-      const key = m[1];
+      const rawKey = m[1];
+      const key = rawKey.replace(/[:\-_]+$/, "");
+      const trailing = rawKey.slice(key.length);
       const entry = byKey.get(key);
       const pill = document.createElement("span");
       if (entry) {
@@ -176,6 +178,9 @@ export function applyCitationsToContainer(rootEl, entries) {
         pill.title = `Citation key "@${key}" not found in [R] References`;
       }
       frag.appendChild(pill);
+      if (trailing) {
+        frag.appendChild(document.createTextNode(trailing));
+      }
       cursor = m.index + m[0].length;
     }
     if (cursor < val.length) {
