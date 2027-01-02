@@ -86,13 +86,20 @@ def test_main_cls_and_sty_templates() -> None:
 
 def test_abstract_block_wraps_in_abstract_environment() -> None:
     blocks = [
-        Block(id="a1", title="Abstract", content="We study adversarial MARL."),
+        Block(id="a1", title="Abstract [1/3]", content="## Abstract\n\nFirst para."),
+        Block(id="a2", title="Abstract [2/3]", content="Second para."),
+        Block(id="a3", title="Abstract [3/3]", content="Third para."),
         Block(id="b1", title="Intro", content="## 1. Introduction\n\nBody text."),
     ]
     tex = blocks_to_latex(blocks)
-    assert r"\begin{abstract}" in tex
-    assert r"We study adversarial MARL." in tex
-    assert r"\end{abstract}" in tex
+    assert tex.count(r"\begin{abstract}") == 1
+    assert tex.count(r"\end{abstract}") == 1
+    start = tex.index(r"\begin{abstract}")
+    end = tex.index(r"\end{abstract}")
+    assert "First para." in tex[start:end]
+    assert "Second para." in tex[start:end]
+    assert "Third para." in tex[start:end]
+    assert "Body text." in tex[end:]
 
 
 def test_bib_bst_template_emits_bibliographystyle() -> None:

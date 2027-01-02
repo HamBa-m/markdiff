@@ -464,23 +464,63 @@ def blocks_to_latex(
 
     body: list[str] = []
     abstract_heading_re = re.compile(r"^\s*#{1,3}\s+abstract\s*$", re.IGNORECASE)
+    any_heading_re = re.compile(r"^\s*#{1,4}\s+\S")
+    abstract_title_re = re.compile(r"^\s*abstract(?:\b|[\s:\-\[])", re.IGNORECASE)
+    in_abstract = False
+
+    def _close_abstract() -> None:
+        nonlocal in_abstract
+        if in_abstract:
+            body.append(r"\end{abstract}")
+            body.append("")
+            in_abstract = False
+
     for block in blocks:
-        body.append(f"% --- MarkDiff Block [{block.id}]: {block.title} ---")
         raw_lines = block.content.splitlines()
-        is_abstract = block.title.strip().lower() == "abstract" or (
-            raw_lines and abstract_heading_re.match(raw_lines[0]) is not None
+        first_non_empty = next((ln for ln in raw_lines if ln.strip()), "")
+        starts_with_abstract_heading = (
+            abstract_heading_re.match(first_non_empty) is not None
         )
-        if is_abstract:
-            if raw_lines and abstract_heading_re.match(raw_lines[0]):
-                content_for_tex = "\n".join(raw_lines[1:]).lstrip("\n")
+        starts_with_other_heading = (
+            not starts_with_abstract_heading
+            and any_heading_re.match(first_non_empty) is not None
+        )
+        title_is_abstract = abstract_title_re.match(block.title) is not None
+
+        if starts_with_abstract_heading or (title_is_abstract and not in_abstract):
+            if not in_abstract:
+                body.append(r"\begin{abstract}")
+                in_abstract = True
+            body.append(f"% --- MarkDiff Block [{block.id}]: {block.title} ---")
+            if starts_with_abstract_heading:
+                idx_h = raw_lines.index(first_non_empty)
+                content_for_tex = "\n".join(raw_lines[idx_h + 1 :]).lstrip("\n")
             else:
                 content_for_tex = block.content
-            body.append(r"\begin{abstract}")
-            body.append(convert_block_body(content_for_tex, valid_keys or None))
-            body.append(r"\end{abstract}")
-        else:
-            body.append(convert_block_body(block.content, valid_keys or None))
+            if content_for_tex.strip():
+                body.append(convert_block_body(content_for_tex, valid_keys or None))
+                body.append("")
+            continue
+
+        if in_abstract:
+            # Stay inside \begin{abstract} for sliced Abstract [2/3], [3/3], etc.
+            # Exit when a new section heading or a differently titled block begins.
+            if starts_with_other_heading or (
+                block.title.strip() and not title_is_abstract
+            ):
+                _close_abstract()
+            else:
+                body.append(f"% --- MarkDiff Block [{block.id}]: {block.title} ---")
+                if block.content.strip():
+                    body.append(convert_block_body(block.content, valid_keys or None))
+                    body.append("")
+                continue
+
+        body.append(f"% --- MarkDiff Block [{block.id}]: {block.title} ---")
+        body.append(convert_block_body(block.content, valid_keys or None))
         body.append("")
+
+    _close_abstract()
 
     if bib_block:
         body.append(bib_block)
