@@ -28,9 +28,9 @@ Errors return JSON with `detail` (and `code` for global handlers):
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | Status, active workspace path, `pdflatex_available`, and root `git_head`. |
-| `GET` | `/api/settings` | Persisted `AppSettings`, `effective_workspace`, `detected_pdflatex`, `latex_presets`, and `restart_required`. |
-| `PUT` | `/api/settings` | Validate and persist `AppSettings`. Applies `log_level` and workspace Git author immediately. |
+| `GET` | `/api/health` | Status, active workspace, `uptime_seconds`, `pdflatex_available`, tool probes (`pdflatex`, `bibtex`, `git` with `available`, `path`, `version`), `active_template`, `active_bib_style`, and root `git_head`. |
+| `GET` | `/api/settings` | Persisted `AppSettings` (including `latex_preset` and `bib_style`), `effective_workspace`, `detected_pdflatex`, `latex_presets`, registered `templates`, and `restart_required`. |
+| `PUT` | `/api/settings` | Validate and persist `AppSettings` (`latex_preset`: `"article"` or a `main` template filename; `bib_style`: `"builtin"` or a `bib` template filename). Applies `log_level` and workspace Git author immediately. |
 | `GET` | `/api/logs?tail=200` | Return up to the last `tail` (`1`–`2000`) lines from `logs/markdiff.log`. |
 | `POST` | `/api/tables/parse` | Parse uploaded `.csv`, `.tsv`, `.txt`, or `.xlsx` (`multipart/form-data`, max **10 MB**; optional query params `delimiter`, `sheet`) into normalized rows for the Table Import Modal. Legacy `.xls` returns `400`. |
 
@@ -45,7 +45,8 @@ Recommended layout (Option A): each project lives in `<workspace>/<slug>/` with 
 | `GET` | `/api/projects` | List all draft repositories (`id`, `filename`, `branch`, `dirty`, `head_commit`, `last_commit_message`, `last_commit_date`). |
 | `POST` | `/api/projects` | Create a new isolated draft repo (`{ name, title, initial_content }`). Returns `201 Document`. |
 | `GET` | `/api/projects/{id}` | Load the project's single `.md` draft (`blocks`, `metadata`, `dirty`, `branch`, `head_commit`). |
-| `PUT` | `/api/projects/{id}` | Save `{ blocks, metadata }` to disk. |
+| `PUT` | `/api/projects/{id}` | Save `{ blocks, metadata }` (including multi-author `authors[]` entries with `affiliations[]` and `emails[]`) to disk. |
+| `PATCH` | `/api/projects/{id}` | Rename project directory (`{ name }`), preserving its `.git/` history. |
 | `DELETE` | `/api/projects/{id}` | Delete the project directory from disk. |
 | `GET` | `/api/projects/{id}/history` | Return Git commit history (newest first). |
 | `POST` | `/api/projects/{id}/commit` | Save optional `blocks`/`metadata`, stage `.md`, sidecar, `figures/`, and `templates/`, and commit (`{ message }`). |
@@ -79,4 +80,7 @@ Supported for existing flat drafts inside `papers/`:
 | `POST` | `/api/files/{filename}/export/latex` | Export as `.tex`. |
 | `POST` | `/api/files/{filename}/export/pdf` | Compile and download `.pdf`. |
 | `POST` | `/api/figures` | Upload figure into root `figures/` (served at `/figures/{filename}`). |
-| `GET` / `POST` / `DELETE` | `/api/templates` | Manage root `templates/` files. |
+| `GET` | `/api/templates` | List global templates (`TemplateEntry[]`: `filename`, `stem`, `extension`, `name`, `type`, `options`, `preamble`, `size_bytes`, `relative_path`). |
+| `POST` | `/api/templates` | Upload a global template (`multipart/form-data`: `file`, optional `name`, `type` = `main` \| `bib`, `options`, `preamble`; max **5 MB**). |
+| `PUT` | `/api/templates/{filename}` | Update a global template's `name`, `type`, `options`, or `preamble`. |
+| `DELETE` | `/api/templates/{filename}` | Delete a global template file and registry entry (auto-resets active Settings to `article` / `builtin`). |
