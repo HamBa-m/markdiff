@@ -195,12 +195,16 @@ export async function listTemplates() {
   return res.json();
 }
 
-export async function uploadTemplate(file, { name = "", type = "", options = "" } = {}) {
+export async function uploadTemplate(
+  file,
+  { name = "", type = "", options = "", preamble = "" } = {}
+) {
   const form = new FormData();
   form.append("file", file);
   if (name) form.append("name", name);
   if (type) form.append("type", type);
   if (options) form.append("options", options);
+  if (preamble) form.append("preamble", preamble);
   const res = await request("/api/templates", {
     method: "POST",
     body: form,
@@ -208,11 +212,11 @@ export async function uploadTemplate(file, { name = "", type = "", options = "" 
   return res.json();
 }
 
-export async function updateTemplate(filename, { name, type, options }) {
+export async function updateTemplate(filename, { name, type, options, preamble }) {
   const res = await request(`/api/templates/${encodeURIComponent(filename)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, type, options }),
+    body: JSON.stringify({ name, type, options, preamble }),
   });
   return res.json();
 }

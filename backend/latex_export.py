@@ -377,6 +377,7 @@ def blocks_to_latex(
     use_default_geometry = True
     template_label = default_spec["label"]
 
+    custom_preamble = ""
     if main_template:
         stem = str(main_template.get("stem") or Path(main_template["filename"]).stem)
         ext = str(
@@ -385,10 +386,13 @@ def blocks_to_latex(
         opts = str(main_template.get("options") or "").strip()
         opt_part = f"[{opts}]" if opts else ""
         template_label = str(main_template.get("name") or main_template["filename"])
+        custom_preamble = str(main_template.get("preamble") or "").strip()
         if ext == ".cls":
             docclass_line = rf"\documentclass{opt_part}{{{stem}}}"
             use_default_geometry = False
         elif ext == ".sty":
+            # Drop default 11pt,a4paper so venue .sty files control page size/font.
+            docclass_line = r"\documentclass{article}"
             extra_packages.append(rf"\usepackage{opt_part}{{{stem}}}")
             use_default_geometry = False
 
@@ -398,11 +402,16 @@ def blocks_to_latex(
         r"\usepackage[utf8]{inputenc}",
         r"\usepackage[T1]{fontenc}",
         r"\usepackage{amsmath,amssymb,amsthm}",
+        r"\usepackage{booktabs}",
         r"\usepackage{graphicx}",
         r"\usepackage{listings}",
         r"\usepackage{xcolor}",
+        r"\usepackage{url}",
+        r"\urlstyle{same}",
     ]
     header.extend(extra_packages)
+    if custom_preamble:
+        header.append(custom_preamble)
     if use_default_geometry:
         header.append(default_spec["geometry"])
 
@@ -412,7 +421,7 @@ def blocks_to_latex(
 
     header.extend(
         [
-            r"\usepackage{hyperref}",
+            r"\usepackage[hidelinks]{hyperref}",
             r"\lstset{",
             r"  basicstyle=\ttfamily\small,",
             r"  breaklines=true,",
@@ -454,9 +463,23 @@ def blocks_to_latex(
         )
 
     body: list[str] = []
+    abstract_heading_re = re.compile(r"^\s*#{1,3}\s+abstract\s*$", re.IGNORECASE)
     for block in blocks:
         body.append(f"% --- MarkDiff Block [{block.id}]: {block.title} ---")
-        body.append(convert_block_body(block.content, valid_keys or None))
+        raw_lines = block.content.splitlines()
+        is_abstract = block.title.strip().lower() == "abstract" or (
+            raw_lines and abstract_heading_re.match(raw_lines[0]) is not None
+        )
+        if is_abstract:
+            if raw_lines and abstract_heading_re.match(raw_lines[0]):
+                content_for_tex = "\n".join(raw_lines[1:]).lstrip("\n")
+            else:
+                content_for_tex = block.content
+            body.append(r"\begin{abstract}")
+            body.append(convert_block_body(content_for_tex, valid_keys or None))
+            body.append(r"\end{abstract}")
+        else:
+            body.append(convert_block_body(block.content, valid_keys or None))
         body.append("")
 
     if bib_block:

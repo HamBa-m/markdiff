@@ -979,6 +979,7 @@ def create_app(
         name: str | None = Form(default=None),
         type: str | None = Form(default=None),
         options: str = Form(default=""),
+        preamble: str = Form(default=""),
     ) -> TemplateUploadResponse:
         data = await _read_upload_bounded(file, MAX_TEMPLATE_BYTES, "template")
         if not data:
@@ -990,6 +991,7 @@ def create_app(
                 name=name,
                 template_type=type,
                 options=options,
+                preamble=preamble,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -999,6 +1001,7 @@ def create_app(
             name=entry["name"],
             type=entry["type"],
             options=entry["options"],
+            preamble=entry["preamble"],
             stem=entry["stem"],
             extension=entry["extension"],
         )
@@ -1011,6 +1014,7 @@ def create_app(
                 name=payload.name,
                 template_type=payload.type,
                 options=payload.options,
+                preamble=payload.preamble,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

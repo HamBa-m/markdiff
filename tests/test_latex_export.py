@@ -73,11 +73,26 @@ def test_main_cls_and_sty_templates() -> None:
             "extension": ".sty",
             "name": "IJCAI 2027",
             "options": "",
+            "preamble": "\\pdfpagewidth=8.5in\n\\pdfpageheight=11in\n\\usepackage{times}",
         },
     )
-    assert r"\documentclass[11pt,a4paper]{article}" in sty_tex
+    assert r"\documentclass{article}" in sty_tex
     assert r"\usepackage{ijcai27}" in sty_tex
+    assert r"\usepackage{booktabs}" in sty_tex
+    assert r"\usepackage[hidelinks]{hyperref}" in sty_tex
+    assert r"\pdfpagewidth=8.5in" in sty_tex
     assert "geometry" not in sty_tex
+
+
+def test_abstract_block_wraps_in_abstract_environment() -> None:
+    blocks = [
+        Block(id="a1", title="Abstract", content="We study adversarial MARL."),
+        Block(id="b1", title="Intro", content="## 1. Introduction\n\nBody text."),
+    ]
+    tex = blocks_to_latex(blocks)
+    assert r"\begin{abstract}" in tex
+    assert r"We study adversarial MARL." in tex
+    assert r"\end{abstract}" in tex
 
 
 def test_bib_bst_template_emits_bibliographystyle() -> None:

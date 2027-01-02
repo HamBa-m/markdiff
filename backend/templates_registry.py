@@ -64,6 +64,7 @@ class TemplateRegistry:
         if not name:
             name = _default_display_name(filename)
         options = str(meta.get("options") or "").strip()
+        preamble = str(meta.get("preamble") or "").strip()
         file_path = self.templates_dir / filename
         size_bytes = file_path.stat().st_size if file_path.is_file() else 0
         return {
@@ -73,6 +74,7 @@ class TemplateRegistry:
             "name": name,
             "type": t_type,
             "options": options,
+            "preamble": preamble,
             "size_bytes": size_bytes,
             "relative_path": f"templates/{filename}",
         }
@@ -107,6 +109,7 @@ class TemplateRegistry:
                     "name": entry["name"],
                     "type": entry["type"],
                     "options": entry["options"],
+                    "preamble": entry["preamble"],
                 }
                 dirty = True
             entries.append(entry)
@@ -131,6 +134,7 @@ class TemplateRegistry:
         name: str | None = None,
         template_type: str | None = None,
         options: str = "",
+        preamble: str = "",
     ) -> dict[str, Any]:
         """Save template bytes and register its display name, type, and options."""
         safe = sanitize_template_filename(filename)
@@ -153,6 +157,7 @@ class TemplateRegistry:
             "name": clean_name,
             "type": t_type,
             "options": clean_options,
+            "preamble": (preamble or "").strip(),
         }
         self._save_raw(raw)
         return self._build_entry(safe, raw[safe])
@@ -164,6 +169,7 @@ class TemplateRegistry:
         name: str | None = None,
         template_type: str | None = None,
         options: str | None = None,
+        preamble: str | None = None,
     ) -> dict[str, Any]:
         """Update metadata (name, type, options) of an existing global template."""
         safe = sanitize_template_filename(filename)
@@ -186,6 +192,8 @@ class TemplateRegistry:
             cur["type"] = cleaned_type
         if options is not None:
             cur["options"] = options.strip()
+        if preamble is not None:
+            cur["preamble"] = preamble.strip()
 
         raw[safe] = cur
         self._save_raw(raw)

@@ -1,4 +1,4 @@
-import * as api from "./api.js?v=4";
+import * as api from "./api.js?v=5";
 import { renderPreviewBlocks } from "./diff_render.js?v=2";
 import { createScrollSync } from "./scroll_sync.js?v=2";
 import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
@@ -1278,16 +1278,24 @@ els.btnTemplates.addEventListener("click", async () => {
           <label>Class / Package Options (optional)</label>
           <input id="tpl-up-opts" type="text" placeholder="e.g. conference, sigconf (leave blank if none)" />
         </div>
+        <div class="form-field">
+          <label>Custom Preamble (optional — e.g. \pdfpagewidth, \usepackage{times}, \linenumbers, \pdfinfo)</label>
+          <textarea id="tpl-up-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\pdfpagewidth=8.5in&#10;\pdfpageheight=11in&#10;\usepackage{times}&#10;\usepackage[switch]{lineno}\linenumbers"></textarea>
+        </div>
         <div class="template-form-actions"></div>
       `;
       const nameIn = uploadForm.querySelector("#tpl-up-name");
       const typeSel = uploadForm.querySelector("#tpl-up-type");
       const optsIn = uploadForm.querySelector("#tpl-up-opts");
+      const preIn = uploadForm.querySelector("#tpl-up-preamble");
       nameIn.value = stemDefault;
       typeSel.value = isBst ? "bib" : "main";
       optsIn.parentElement.style.display = isBst ? "none" : "flex";
+      preIn.parentElement.style.display = isBst ? "none" : "flex";
       typeSel.addEventListener("change", () => {
-        optsIn.parentElement.style.display = typeSel.value === "bib" ? "none" : "flex";
+        const showMain = typeSel.value !== "bib";
+        optsIn.parentElement.style.display = showMain ? "flex" : "none";
+        preIn.parentElement.style.display = showMain ? "flex" : "none";
       });
       const actions = uploadForm.querySelector(".template-form-actions");
       const cancelUp = makeBtn("Cancel", "small-btn", () => {
@@ -1300,6 +1308,7 @@ els.btnTemplates.addEventListener("click", async () => {
             name: nameIn.value.trim(),
             type: typeSel.value,
             options: typeSel.value === "main" ? optsIn.value.trim() : "",
+            preamble: typeSel.value === "main" ? preIn.value.trim() : "",
           });
           uploadForm.classList.add("hidden");
           uploadForm.innerHTML = "";
@@ -1332,17 +1341,26 @@ els.btnTemplates.addEventListener("click", async () => {
           <label>Class / Package Options (optional)</label>
           <input id="tpl-ed-opts" type="text" placeholder="e.g. conference, sigconf" />
         </div>
+        <div class="form-field">
+          <label>Custom Preamble (optional — e.g. \pdfpagewidth, \usepackage{times}, \linenumbers, \pdfinfo)</label>
+          <textarea id="tpl-ed-preamble" rows="4" style="font-family:var(--mono);font-size:11.5px" placeholder="\pdfpagewidth=8.5in&#10;\pdfpageheight=11in&#10;\usepackage{times}&#10;\usepackage[switch]{lineno}\linenumbers"></textarea>
+        </div>
         <div class="template-form-actions"></div>
       `;
       const nameIn = uploadForm.querySelector("#tpl-ed-name");
       const typeSel = uploadForm.querySelector("#tpl-ed-type");
       const optsIn = uploadForm.querySelector("#tpl-ed-opts");
+      const preIn = uploadForm.querySelector("#tpl-ed-preamble");
       nameIn.value = tpl.name || "";
       typeSel.value = tpl.type || "main";
       optsIn.value = tpl.options || "";
+      preIn.value = tpl.preamble || "";
       optsIn.parentElement.style.display = typeSel.value === "bib" ? "none" : "flex";
+      preIn.parentElement.style.display = typeSel.value === "bib" ? "none" : "flex";
       typeSel.addEventListener("change", () => {
-        optsIn.parentElement.style.display = typeSel.value === "bib" ? "none" : "flex";
+        const showMain = typeSel.value !== "bib";
+        optsIn.parentElement.style.display = showMain ? "flex" : "none";
+        preIn.parentElement.style.display = showMain ? "flex" : "none";
       });
       const actions = uploadForm.querySelector(".template-form-actions");
       const cancelEd = makeBtn("Cancel", "small-btn", () => {
@@ -1355,6 +1373,7 @@ els.btnTemplates.addEventListener("click", async () => {
             name: nameIn.value.trim(),
             type: typeSel.value,
             options: typeSel.value === "main" ? optsIn.value.trim() : "",
+            preamble: typeSel.value === "main" ? preIn.value.trim() : "",
           });
           uploadForm.classList.add("hidden");
           uploadForm.innerHTML = "";

@@ -167,6 +167,7 @@ class TemplateEntry(BaseModel):
     name: str
     type: str = Field(description="main (.cls/.sty) or bib (.bst)")
     options: str = Field(default="")
+    preamble: str = Field(default="")
     size_bytes: int = Field(default=0)
     relative_path: str
 
@@ -179,6 +180,7 @@ class TemplateUploadResponse(BaseModel):
     name: str = ""
     type: str = "main"
     options: str = ""
+    preamble: str = ""
     stem: str = ""
     extension: str = ""
 
@@ -189,6 +191,7 @@ class TemplateUpdateRequest(BaseModel):
     name: Optional[str] = Field(default=None, max_length=120)
     type: Optional[str] = Field(default=None, max_length=16)
     options: Optional[str] = Field(default=None, max_length=200)
+    preamble: Optional[str] = Field(default=None, max_length=8000)
 
 
 class RenameProjectRequest(BaseModel):
