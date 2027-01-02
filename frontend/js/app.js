@@ -1,5 +1,5 @@
 import * as api from "./api.js?v=6";
-import { renderPreviewBlocks } from "./diff_render.js?v=3";
+import { renderPreviewBlocks } from "./diff_render.js?v=4";
 import { createScrollSync } from "./scroll_sync.js?v=2";
 import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
 import { createNotificationCenter } from "./notifications.js?v=1";

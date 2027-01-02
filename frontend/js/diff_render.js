@@ -128,15 +128,15 @@ function extractMathAndCode(rawText, stash, kind = "legacy", titleAttr = "") {
   };
 
   let text = rawText.replace(/```([A-Za-z0-9_+-]*)\n?([\s\S]*?)```/g, (full) => {
-    return stash(renderCodeBlockHtml(full, kind, titleAttr));
+    return stash(renderCodeBlockHtml(full, kind, titleAttr), full);
   });
 
-  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
-    return stash(wrapHtml(renderKatexSafe(math.trim(), true), true));
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (full, math) => {
+    return stash(wrapHtml(renderKatexSafe(math.trim(), true), true), full);
   });
 
-  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (_, math) => {
-    return stash(wrapHtml(renderKatexSafe(math, false), false));
+  text = text.replace(/\$(?!\s)((?:\\.|[^$\n])+?)(?<!\s)\$/g, (full, math) => {
+    return stash(wrapHtml(renderKatexSafe(math, false), false), full);
   });
 
   return text;
@@ -146,9 +146,9 @@ function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
   // Build Markdown with inline diff <span> tags and stashed math/code placeholders,
   // then run marked so headings, bold, lists, math, and code ALL stay rendered!
   const placeholders = [];
-  const stash = (html) => {
+  const stash = (html, raw = "") => {
     const token = `MARKDIFFPH${placeholders.length}ENDPH`;
-    placeholders.push(html);
+    placeholders.push({ html, raw });
     return token;
   };
 
@@ -208,8 +208,17 @@ function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
 
   html = rewriteFigureUrls(html, figuresBase);
 
-  placeholders.forEach((value, idx) => {
-    html = html.replace(`MARKDIFFPH${idx}ENDPH`, value);
+  // Never inject KaTeX HTML spans inside HTML attributes (e.g. <img alt="...">),
+  // which breaks the closing quote and spills the rest of the caption into the DOM.
+  html = html.replace(/<img\b[^>]*>/gi, (imgTag) =>
+    imgTag.replace(/MARKDIFFPH(\d+)ENDPH/g, (_, idxStr) => {
+      const entry = placeholders[Number(idxStr)];
+      return entry ? escapeHtml(entry.raw || "") : "";
+    })
+  );
+
+  placeholders.forEach((entry, idx) => {
+    html = html.replace(`MARKDIFFPH${idx}ENDPH`, entry.html);
   });
 
   return html;
