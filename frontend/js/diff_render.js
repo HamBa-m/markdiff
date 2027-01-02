@@ -3,7 +3,7 @@
  * and MarkDiff's 4-color diff spans cleanly offline.
  */
 
-import { applyCitationsToContainer, formatReferenceLine } from "./citations.js?v=1";
+import { applyCitationsToContainer, formatReferenceLine } from "./citations.js?v=2";
 
 function escapeHtml(str) {
   return String(str)
@@ -185,6 +185,18 @@ function extractMathAndCode(rawText, stash, kind = "legacy", titleAttr = "") {
 }
 
 function renderEditedSpansAsMarkdown(spans, figuresBase = "/figures/") {
+  // If an edited block contains a GFM Markdown table (especially with colored
+  // <span style="color:..."> extreme-value cells), injecting inline diff spans
+  // across tokens breaks both pipe table syntax and HTML attributes.
+  // Render the table region cleanly with marked while preserving normal prose diff.
+  const currentText = spans
+    .filter((s) => s.kind !== "delete")
+    .map((s) => s.text)
+    .join("");
+  if (/(?:^|\n)\|[^\n]+\|\n\|(?:\s*:?-{3,}:?\s*\|)+\s*(?:\n|$)/.test(currentText)) {
+    return renderMathAndCodeInHtml(currentText, figuresBase);
+  }
+
   // Build Markdown with inline diff <span> tags and stashed math/code placeholders,
   // then run marked so headings, bold, lists, math, and code ALL stay rendered!
   const placeholders = [];
