@@ -239,14 +239,91 @@ export function renderPreviewBlocks(
     titleEl.textContent = metadata.title || "Untitled Paper";
     hero.appendChild(titleEl);
 
-    const metaRow = document.createElement("div");
-    metaRow.className = "paper-hero-meta";
-    const parts = [];
-    if (metadata.author) parts.push(metadata.author);
-    if (metadata.email) parts.push(metadata.email);
-    if (metadata.date) parts.push(metadata.date);
-    metaRow.textContent = parts.join("  ·  ") || "Draft";
-    hero.appendChild(metaRow);
+    const authorsArr = Array.isArray(metadata.authors)
+      ? metadata.authors.filter(
+          (a) =>
+            (a?.name || "").trim() ||
+            (a?.affiliations || []).some((x) => x.trim()) ||
+            (a?.emails || []).some((x) => x.trim())
+        )
+      : [];
+
+    if (authorsArr.length > 0) {
+      const affIndex = new Map();
+      const affList = [];
+      for (const a of authorsArr) {
+        for (const rawAff of a.affiliations || []) {
+          const aff = rawAff.trim();
+          if (aff && !affIndex.has(aff)) {
+            affIndex.set(aff, affList.length + 1);
+            affList.push(aff);
+          }
+        }
+      }
+      const showNums = affList.length > 1 || authorsArr.length > 1;
+      const authorsRow = document.createElement("div");
+      authorsRow.className = "paper-hero-authors";
+      authorsArr.forEach((a, i) => {
+        if (i > 0) authorsRow.appendChild(document.createTextNode(", "));
+        const sp = document.createElement("span");
+        sp.textContent = (a.name || "").trim() || "Author";
+        const nums = (a.affiliations || [])
+          .map((x) => affIndex.get(x.trim()))
+          .filter(Boolean);
+        if (showNums && nums.length) {
+          const sup = document.createElement("sup");
+          sup.textContent = nums.join(",");
+          sp.appendChild(sup);
+        }
+        authorsRow.appendChild(sp);
+      });
+      hero.appendChild(authorsRow);
+
+      if (affList.length) {
+        const affBox = document.createElement("div");
+        affBox.className = "paper-hero-affiliations";
+        affList.forEach((aff, i) => {
+          const line = document.createElement("div");
+          if (showNums) {
+            const sup = document.createElement("sup");
+            sup.textContent = String(i + 1);
+            line.appendChild(sup);
+          }
+          line.appendChild(document.createTextNode(aff));
+          affBox.appendChild(line);
+        });
+        hero.appendChild(affBox);
+      }
+
+      const allEmails = [];
+      for (const a of authorsArr) {
+        for (const rawEm of a.emails || []) {
+          const em = rawEm.trim();
+          if (em && !allEmails.includes(em)) allEmails.push(em);
+        }
+      }
+      if (allEmails.length) {
+        const emRow = document.createElement("div");
+        emRow.className = "paper-hero-emails";
+        emRow.textContent = allEmails.join(", ");
+        hero.appendChild(emRow);
+      }
+      if (metadata.date) {
+        const dateRow = document.createElement("div");
+        dateRow.className = "paper-hero-meta";
+        dateRow.textContent = metadata.date;
+        hero.appendChild(dateRow);
+      }
+    } else {
+      const metaRow = document.createElement("div");
+      metaRow.className = "paper-hero-meta";
+      const parts = [];
+      if (metadata.author) parts.push(metadata.author);
+      if (metadata.email) parts.push(metadata.email);
+      if (metadata.date) parts.push(metadata.date);
+      metaRow.textContent = parts.join("  ·  ") || "Draft";
+      hero.appendChild(metaRow);
+    }
 
     container.appendChild(hero);
   }

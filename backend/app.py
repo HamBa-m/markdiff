@@ -687,6 +687,7 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
@@ -699,6 +700,7 @@ def create_app(
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
@@ -724,6 +726,7 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
@@ -737,6 +740,7 @@ def create_app(
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=project_dir,
@@ -1090,6 +1094,7 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
@@ -1102,6 +1107,7 @@ def create_app(
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=ws,
@@ -1135,6 +1141,7 @@ def create_app(
         )
         doc_email = payload.email if payload.email is not None else meta.email
         doc_date = payload.date if payload.date is not None else meta.date
+        doc_authors = payload.authors if payload.authors is not None else meta.authors
         doc_refs = (
             payload.references_bib
             if payload.references_bib is not None
@@ -1148,6 +1155,7 @@ def create_app(
             author=doc_author,
             email=doc_email,
             date=doc_date,
+            authors=doc_authors,
             references_bib=doc_refs,
             preset=cur.latex_preset,
             workspace_dir=ws,

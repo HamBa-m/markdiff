@@ -21,7 +21,7 @@ from backend.bib import (
     parse_bibtex,
     replace_at_citations_with_latex,
 )
-from backend.models import Block
+from backend.models import AuthorEntry, Block
 
 logger = logging.getLogger("markdiff.latex")
 
@@ -357,6 +357,74 @@ def convert_block_body(content: str, valid_cite_keys: set[str] | None = None) ->
     return "\n".join(out)
 
 
+def _format_authors_latex(
+    authors: list[AuthorEntry] | None,
+    fallback_author: str,
+    fallback_email: str | None,
+    *,
+    use_ijcai_macros: bool = False,
+) -> str:
+    """Format single or multiple authors with deduplicated superscript affiliations."""
+    cleaned: list[AuthorEntry] = []
+    for entry in authors or []:
+        name = entry.name.strip()
+        affs = [a.strip() for a in entry.affiliations if a.strip()]
+        emails = [e.strip() for e in entry.emails if e.strip()]
+        if name or affs or emails:
+            cleaned.append(AuthorEntry(name=name, affiliations=affs, emails=emails))
+
+    if not cleaned:
+        res = escape_latex_text(fallback_author)
+        if fallback_email and fallback_email.strip():
+            res += rf" \\ \texttt{{{escape_latex_text(fallback_email.strip())}}}"
+        return res
+
+    # Deduplicate affiliations in order of first appearance (1-indexed).
+    aff_index: dict[str, int] = {}
+    aff_list: list[str] = []
+    for entry in cleaned:
+        for aff in entry.affiliations:
+            if aff not in aff_index:
+                aff_index[aff] = len(aff_list) + 1
+                aff_list.append(aff)
+
+    has_multiple_affs = len(aff_list) > 1
+    author_parts: list[str] = []
+    all_emails: list[str] = []
+    for entry in cleaned:
+        label = escape_latex_text(entry.name or "Author")
+        if entry.affiliations and (has_multiple_affs or len(cleaned) > 1):
+            nums = ",".join(str(aff_index[a]) for a in entry.affiliations)
+            label += f"$^{{{nums}}}$"
+        author_parts.append(label)
+        for em in entry.emails:
+            if em not in all_emails:
+                all_emails.append(em)
+
+    if use_ijcai_macros:
+        lines: list[str] = ["\n\\and\n".join(author_parts) + r"\\"]
+        if aff_list:
+            lines.append(r"\affiliations")
+            for idx, aff in enumerate(aff_list, 1):
+                prefix = f"$^{idx}$" if (has_multiple_affs or len(cleaned) > 1) else ""
+                lines.append(rf"{prefix}{escape_latex_text(aff)}\\")
+        if all_emails:
+            lines.append(r"\emails")
+            lines.append(", ".join(escape_latex_text(em) for em in all_emails))
+        return "\n" + "\n".join(lines) + "\n"
+
+    # Universal fallback (compiles in standard article and most venue classes).
+    lines = [" \\and ".join(author_parts)]
+    for idx, aff in enumerate(aff_list, 1):
+        prefix = f"$^{idx}$" if (has_multiple_affs or len(cleaned) > 1) else ""
+        lines.append(rf"{prefix}{escape_latex_text(aff)}")
+    if all_emails:
+        lines.append(
+            r"\texttt{" + ", ".join(escape_latex_text(em) for em in all_emails) + "}"
+        )
+    return " \\\\\n".join(lines)
+
+
 def blocks_to_latex(
     blocks: list[Block],
     *,
@@ -364,6 +432,7 @@ def blocks_to_latex(
     author: str = "Author",
     email: str | None = None,
     date: str | None = None,
+    authors: list[AuthorEntry] | None = None,
     references_bib: str = "",
     preset: str = "article",
     workspace_dir: Path | None = None,
@@ -415,9 +484,14 @@ def blocks_to_latex(
     if use_default_geometry:
         header.append(default_spec["geometry"])
 
-    author_tex = escape_latex_text(author)
-    if email and email.strip():
-        author_tex += rf" \\ \texttt{{{escape_latex_text(email.strip())}}}"
+    use_ijcai_macros = bool(
+        main_template
+        and "ijcai"
+        in str(main_template.get("stem") or main_template["filename"]).lower()
+    )
+    author_tex = _format_authors_latex(
+        authors, author, email, use_ijcai_macros=use_ijcai_macros
+    )
 
     header.extend(
         [

@@ -1731,3 +1731,84 @@ body,
   border-color: color-mix(in srgb, #16a34a 45%, transparent);
   background: color-mix(in srgb, #16a34a 10%, transparent);
 }
+
+/* ── Multi-Author Metadata Card & Hero ───────────────────────────────────── */
+.authors-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.authors-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.author-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-muted);
+}
+
+.author-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.author-card-top input {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.author-details-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+}
+
+.meta-small-ta {
+  width: 100%;
+  resize: vertical;
+  min-height: 30px;
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.paper-hero-authors {
+  margin-top: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.paper-hero-affiliations {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.paper-hero-emails {
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}

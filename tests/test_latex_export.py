@@ -146,3 +146,50 @@ def test_gfm_table_converts_to_latex_tabular() -> None:
     assert r"Ours & \textbf{0.91} & +11\% \\" in tex
     assert r"\end{tabular}" in tex
     assert r"\end{table}" in tex
+
+
+def test_multi_author_deduplicated_affiliations_ijcai_and_default() -> None:
+    from backend.models import AuthorEntry
+
+    blocks = [Block(id="b1", title="Intro", content="Body.")]
+    authors = [
+        AuthorEntry(
+            name="Hamza Ba-mohammed",
+            affiliations=["UM6P, Morocco"],
+            emails=["hamza@um6p.ma"],
+        ),
+        AuthorEntry(
+            name="Jamal Bentahar",
+            affiliations=["KU, UAE", "Concordia, Canada"],
+            emails=["jb@ku.ac.ae", "jb@concordia.ca"],
+        ),
+        AuthorEntry(
+            name="Mustapha Hedabou",
+            affiliations=["UM6P, Morocco"],
+            emails=["mh@um6p.ma"],
+        ),
+    ]
+
+    ijcai_tex = blocks_to_latex(
+        blocks,
+        authors=authors,
+        main_template={
+            "filename": "ijcai27.sty",
+            "stem": "ijcai27",
+            "extension": ".sty",
+            "name": "IJCAI 2027",
+        },
+    )
+    assert r"Hamza Ba-mohammed$^{1}$" in ijcai_tex
+    assert r"Jamal Bentahar$^{2,3}$" in ijcai_tex
+    assert r"Mustapha Hedabou$^{1}$" in ijcai_tex
+    assert r"\affiliations" in ijcai_tex
+    assert ijcai_tex.count("UM6P, Morocco") == 1
+    assert r"\emails" in ijcai_tex
+    assert "jb@ku.ac.ae, jb@concordia.ca" in ijcai_tex
+
+    default_tex = blocks_to_latex(blocks, authors=authors)
+    assert r"\affiliations" not in default_tex
+    assert r"\emails" not in default_tex
+    assert r"Hamza Ba-mohammed$^{1}$" in default_tex
+    assert r"\texttt{hamza@um6p.ma" in default_tex

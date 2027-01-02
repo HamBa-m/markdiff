@@ -15,6 +15,14 @@ class Block(BaseModel):
     content: str = Field(default="")
 
 
+class AuthorEntry(BaseModel):
+    """Single paper author with optional multiple affiliations and emails."""
+
+    name: str = Field(default="")
+    affiliations: list[str] = Field(default_factory=list)
+    emails: list[str] = Field(default_factory=list)
+
+
 class DocumentMetadata(BaseModel):
     """Persistent paper metadata stored in the sidecar JSON manifest."""
 
@@ -22,6 +30,7 @@ class DocumentMetadata(BaseModel):
     author: str = Field(default="")
     email: str = Field(default="")
     date: str = Field(default="")
+    authors: list[AuthorEntry] = Field(default_factory=list)
 
 
 class Document(BaseModel):
@@ -139,6 +148,7 @@ class ExportLatexRequest(BaseModel):
     author: Optional[str] = None
     email: Optional[str] = None
     date: Optional[str] = None
+    authors: Optional[list[AuthorEntry]] = None
     references_bib: Optional[str] = None
     blocks: Optional[list[Block]] = None
 

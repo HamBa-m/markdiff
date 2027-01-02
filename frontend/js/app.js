@@ -1,5 +1,5 @@
-import * as api from "./api.js?v=5";
-import { renderPreviewBlocks } from "./diff_render.js?v=2";
+import * as api from "./api.js?v=6";
+import { renderPreviewBlocks } from "./diff_render.js?v=3";
 import { createScrollSync } from "./scroll_sync.js?v=2";
 import { attachLatexAutocomplete, openLatexCheatSheet } from "./latex_helper.js?v=1";
 import { createNotificationCenter } from "./notifications.js?v=1";
@@ -326,51 +326,146 @@ function renderEditor() {
     <span class="status-pill pill-edit">PINNED</span>
   `;
 
+  // Normalize legacy single-author metadata into the authors array cleanly.
+  if (!Array.isArray(state.metadata.authors) || state.metadata.authors.length === 0) {
+    state.metadata.authors = [
+      {
+        name: state.metadata.author || "",
+        affiliations: [],
+        emails: state.metadata.email ? [state.metadata.email] : [],
+      },
+    ];
+  }
+
   const metaFields = document.createElement("div");
   metaFields.className = "metadata-fields";
   metaFields.innerHTML = `
-    <label class="metadata-field">
-      <span>Title</span>
-      <input id="meta-title-input" type="text" placeholder="Enter paper title..." />
-    </label>
-    <div class="metadata-row">
-      <label class="metadata-field">
-        <span>Author</span>
-        <input id="meta-author-input" type="text" placeholder="Author name" />
+    <div class="metadata-row metadata-title-row">
+      <label class="metadata-field" style="flex:3">
+        <span>Title</span>
+        <input id="meta-title-input" type="text" placeholder="Enter paper title..." />
       </label>
-      <label class="metadata-field">
-        <span>Author Email</span>
-        <input id="meta-email-input" type="email" placeholder="author@university.edu" />
-      </label>
-      <label class="metadata-field">
+      <label class="metadata-field" style="flex:1">
         <span>Date</span>
         <input id="meta-date-input" type="text" placeholder="blank = today" />
       </label>
     </div>
+    <div class="authors-section-header">
+      <span class="table-opt-label">Authors, Affiliations &amp; Emails</span>
+      <button type="button" id="btn-add-author" class="small-btn">+ Add Author</button>
+    </div>
+    <div id="authors-list" class="authors-list"></div>
   `;
 
   const titleIn = metaFields.querySelector("#meta-title-input");
-  const authorIn = metaFields.querySelector("#meta-author-input");
-  const emailIn = metaFields.querySelector("#meta-email-input");
   const dateIn = metaFields.querySelector("#meta-date-input");
+  const authorsListEl = metaFields.querySelector("#authors-list");
+  const addAuthorBtn = metaFields.querySelector("#btn-add-author");
   titleIn.value = state.metadata.title || "";
-  authorIn.value = state.metadata.author || "";
-  emailIn.value = state.metadata.email || "";
   dateIn.value = state.metadata.date || "";
 
+  const syncLegacyMetaFields = () => {
+    const first = state.metadata.authors[0];
+    state.metadata.author = first?.name || "";
+    state.metadata.email = first?.emails?.[0] || "";
+  };
+
   const onMetaInput = () => {
-    state.metadata = {
-      title: titleIn.value,
-      author: authorIn.value,
-      email: emailIn.value,
-      date: dateIn.value,
-    };
+    state.metadata.title = titleIn.value;
+    state.metadata.date = dateIn.value;
+    syncLegacyMetaFields();
     scheduleHistory("Edit metadata");
     scheduleSaveAndDiff();
   };
+
+  const renderAuthors = () => {
+    authorsListEl.innerHTML = "";
+    state.metadata.authors.forEach((entry, aIdx) => {
+      const row = document.createElement("div");
+      row.className = "author-card";
+
+      const topRow = document.createElement("div");
+      topRow.className = "author-card-top";
+      const numTag = document.createElement("span");
+      numTag.className = "block-index";
+      numTag.textContent = `#${aIdx + 1}`;
+      const nameIn = document.createElement("input");
+      nameIn.type = "text";
+      nameIn.placeholder = "Author full name";
+      nameIn.value = entry.name || "";
+      nameIn.addEventListener("input", () => {
+        entry.name = nameIn.value;
+        onMetaInput();
+      });
+      const rmBtn = makeBtn("×", "icon-btn danger", () => {
+        if (state.metadata.authors.length <= 1) {
+          entry.name = "";
+          entry.affiliations = [];
+          entry.emails = [];
+        } else {
+          state.metadata.authors.splice(aIdx, 1);
+        }
+        renderAuthors();
+        onMetaInput();
+      });
+      rmBtn.title = "Remove author";
+      topRow.append(numTag, nameIn, rmBtn);
+
+      const detailsRow = document.createElement("div");
+      detailsRow.className = "author-details-row";
+
+      const affLbl = document.createElement("label");
+      affLbl.className = "metadata-field";
+      const affSp = document.createElement("span");
+      affSp.textContent = "Affiliations (one per line)";
+      const affTa = document.createElement("textarea");
+      affTa.className = "meta-small-ta";
+      affTa.rows = Math.max(1, (entry.affiliations || []).length || 1);
+      affTa.placeholder = "University / Lab, City, Country";
+      affTa.value = (entry.affiliations || []).join("\n");
+      affTa.addEventListener("input", () => {
+        entry.affiliations = affTa.value
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        affTa.rows = Math.max(1, affTa.value.split(/\r?\n/).length);
+        onMetaInput();
+      });
+      affLbl.append(affSp, affTa);
+
+      const emLbl = document.createElement("label");
+      emLbl.className = "metadata-field";
+      const emSp = document.createElement("span");
+      emSp.textContent = "Emails (one per line)";
+      const emTa = document.createElement("textarea");
+      emTa.className = "meta-small-ta";
+      emTa.rows = Math.max(1, (entry.emails || []).length || 1);
+      emTa.placeholder = "author@university.edu";
+      emTa.value = (entry.emails || []).join("\n");
+      emTa.addEventListener("input", () => {
+        entry.emails = emTa.value
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        emTa.rows = Math.max(1, emTa.value.split(/\r?\n/).length);
+        onMetaInput();
+      });
+      emLbl.append(emSp, emTa);
+
+      detailsRow.append(affLbl, emLbl);
+      row.append(topRow, detailsRow);
+      authorsListEl.appendChild(row);
+    });
+  };
+
+  addAuthorBtn.addEventListener("click", () => {
+    state.metadata.authors.push({ name: "", affiliations: [], emails: [] });
+    renderAuthors();
+    onMetaInput();
+  });
+
+  renderAuthors();
   titleIn.addEventListener("input", onMetaInput);
-  authorIn.addEventListener("input", onMetaInput);
-  emailIn.addEventListener("input", onMetaInput);
   dateIn.addEventListener("input", onMetaInput);
 
   metaCard.append(metaHeader, metaFields);
@@ -840,6 +935,7 @@ async function openDocument(filename, projectId = null) {
     author: doc.metadata?.author || "",
     email: doc.metadata?.email || "",
     date: doc.metadata?.date || "",
+    authors: Array.isArray(doc.metadata?.authors) ? doc.metadata.authors : [],
   };
   state.referencesBib = doc.references_bib || "";
   state.bibEntries = parseBibtexClient(state.referencesBib);
